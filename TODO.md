@@ -247,6 +247,7 @@ Sprint 4 is experimental and builds on the cached SQLite features/embeddings fro
 - [ ] Move completed tasks into CHANGELOG or release notes
 - [ ] **Rows for moved/deleted files are never removed:** a rescan keeps `files` rows (status `ok`, metrics, groups, thumbnails) for files no longer on disk, so they still show up as photos. Needs a "missing" status or pruning step (schema/contract decision). Found 2026-10-21 (Sprint 1 verification, after re-sorting the benchmark).
 - [ ] **Orphan thumbnails after a hard kill:** a SIGKILL between thumbnail rename and batch commit can leave `thumb_<id>.jpg` with no row (upsert advances AUTOINCREMENT, so the id is not reliably reused). Consider sweeping `thumbs/` for ids not in `files` at scan start. Found 2026-10-11 (Sprint 1 §6).
+- [ ] **Default models dir breaks when installed/bundled:** `core/config.py` `DEFAULT_MODELS_DIR` is `Path(__file__).parent.parent / ".models"`, which points into site-packages or the PyInstaller/Nuitka bundle outside a dev checkout. Decide the installed location with the Sprint 5 packaging task. Found 2026-11-01 (S2.1 review).
 - [ ] **Schema pragmatism:** start denormalized, refactor after Sprints if needed
 - [x] Fix `schema_version` numeric ordering bug in migrations (TEXT vs integer ordering)
 
