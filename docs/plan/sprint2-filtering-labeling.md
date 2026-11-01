@@ -184,6 +184,38 @@ truth for the script. It is not a model input.
 With ~40 `people` photos, one photo moves pilot recall by 2.5%. Pilot numbers
 are a go/no-go signal, not the measured result.
 
+### S2.2 tooling (2026-11-01; pilot run and DEC still pending)
+
+- **Weights:** `scripts/fetch_models.py` pins Hugging Face `Xenova/clip-vit-base-patch32`
+  (MIT, ONNX export of `openai/clip-vit-base-patch32`) at revision `6b7c523`, size + SHA-256
+  per file. Visual candidates: `clip_visual.onnx` (fp32, 352 MB) and `clip_visual_int8.onnx`
+  (89 MB), both `pixel_values [N,3,224,224]` → `image_embeds [N,512]`. `--text` adds the text
+  encoder and tokenizer files, needed only to rebuild the prompt file.
+- **Prompt embeddings:** `PROMPTS_V1` in `core/labeling/prompts.py` (38 prompts, all five
+  labels, including `other` so document/nature have a real runner-up). Built by
+  `scripts/build_prompt_embeddings.py` into the committed
+  `core/labeling/clip_vit_b32_prompts_v1.json` (float32 base64, `model_id`, `label_set`,
+  `text_sha256`, and a **list** of `visual_sha256`, because fp32 and int8 share one text
+  space). The tokenizer is a pure-Python CLIP BPE port; it matched HF `tokenizers` on all
+  prompts plus punctuation/digit cases (one-off `uv run --with tokenizers` check). It can be
+  swapped for `tokenizers` behind `ClipTokenizer.encode` if prompts ever need it.
+- **Preprocessing:** `core/inference/clip.py` (`preprocess`, `embed_image`), shared by the
+  pilot and S2.4 so the pilot measures the production path. `center_crop` crops the centre
+  square before resizing (no huge intermediate on extreme aspect ratios); `pad` letterboxes
+  with the CLIP mean colour. `INTER_AREA` downscale instead of PIL bicubic: small numeric
+  difference from the HF processor, accepted because the pilot measures the real output.
+- **Pilot runner:** `scripts/pilot_sprint2.py` runs each variant in a fresh one-worker
+  process (peak RSS = one scan worker) and sweeps `people` on two scores: `absolute`
+  (people ensemble similarity) and `margin` (people minus best other label). The gate passes
+  if any variant × mode × score reaches 85% recall at 90% precision. JSON report goes to
+  `.local-photos/labeling-pilot.report.json`.
+- **First measurements** (smoke run on 9 photos, WSL, 1 thread per worker; not the pilot):
+  fp32 ≈ 175 ms/image, peak RSS ≈ 810 MB per worker; int8 ≈ 130 ms/image, ≈ 410–430 MB.
+  Latency fits the budget either way (≈ 30 s per 1,000 photos on 6 workers). fp32 memory is
+  ≈ 4.9 GB on 6 workers, so int8 wins unless the pilot shows a real recall loss.
+  The smoke run also showed the `absolute` people threshold missing photos that argmax got
+  right, which is why `margin` is reported.
+
 The pilot also checks **CLIP's center crop**. Standard preprocessing resizes
 the short side to 224 px and crops the center, so tall phone portraits and
 long screenshots lose their top and bottom. If pilot `people` misses are
@@ -401,7 +433,7 @@ Exit codes as in Sprint 1: 0 pass, 1 check failed, 2 could not run.
 ## Atomic Tasks (Implementation Order — One Commit Each)
 
 - [x] **S2.1 — ONNX Runtime & Model Config:** Add `onnxruntime` (needs approval: new dependency, offline-only); `ModelsConfig` in `core/config.py`; worker-cached `core/inference/session.py` (`intra_op_num_threads=1`, missing model → `None` + one WARNING). Default `heavy_features_enabled` to true in both `core/config.py` and `phaicull.toml.example` (false remains the opt-out). Tests with a tiny synthetic `.onnx` graph.
-- [ ] **S2.2 — CLIP Model Selection, Fetch Script & Pilot Gate:** Decide model (licence, speed, RSS per worker on 12 MP photos). `scripts/fetch_models.py` with SHA-256. Precompute prompt text embeddings into a shipped file stamped with `model_id`, visual-model SHA-256 and `label_set`. Pilot also compares center crop vs. pad-to-square. Run the ~100-photo pilot (`.local-photos/labeling-pilot/`, disjoint from the verification set) and apply the gate (YuNet booster or a revised goal before S2.3). Record DEC.
+- [ ] **S2.2 — CLIP Model Selection, Fetch Script & Pilot Gate:** (tooling done 2026-11-01, see "S2.2 tooling"; pilot run, gate and DEC wait for the hand-sorted pilot photos) Decide model (licence, speed, RSS per worker on 12 MP photos). `scripts/fetch_models.py` with SHA-256. Precompute prompt text embeddings into a shipped file stamped with `model_id`, visual-model SHA-256 and `label_set`. Pilot also compares center crop vs. pad-to-square. Run the ~100-photo pilot (`.local-photos/labeling-pilot/`, disjoint from the verification set) and apply the gate (YuNet booster or a revised goal before S2.3). Record DEC.
 - [ ] **S2.3 — Migration 005 + DAO:** `embeddings` and `labels` tables, DAO methods (upsert model label, set/clear user label, effective label query, list by label, drop user labels whose `content_hash` no longer matches). Contract doc `docs/labels.md`. `FileResult` embedding payload; `AnalyzerResult` stays scalar (DEC-011).
 - [ ] **S2.4 — CLIP embedding in the worker:** Preprocess decoded BGR array (224 px, crop mode chosen in S2.2, CLIP normalization), run ONNX, L2-normalize (float32), return the payload on `FileResult`, persist via DAO into `embeddings`. 4-category tests. (Not a scalar `AnalyzerResult`.) Brain checks the model file once before dispatch and passes `enabled=False` to workers when it is missing, so a scan logs one warning, not one per worker process.
 - [ ] **S2.5 — Metadata Hints:** Screenshot hints (camera EXIF present, PNG, screen-size match, file-name pattern) as analyzer metrics. Hints read the file name and the EXIF tags the loader already extracted (no second file open), not the parent directory. 4-category tests.

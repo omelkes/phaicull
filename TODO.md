@@ -133,6 +133,8 @@ Goal: label 1,000 phone photos (`people`, `screenshot`, `document`, `nature`, `o
 ### 1. ONNX Inference Foundation
 - [x] **Unified ONNX Runtime (`core/inference/`):** Add `onnxruntime` (CPU, `intra_op_num_threads=1` per Brawn worker), `ModelsConfig` in `phaicull.toml`, and worker-cached `InferenceSession` loader in `.models/` with graceful `None` fallback when model weights are absent. `heavy_features_enabled` defaults to true in `core/config.py` and `phaicull.toml.example`; false is the opt-out.
 - [ ] **CLIP model selection, fetch script & pilot gate:** Choose model (licence, speed, memory per worker), `scripts/fetch_models.py` with SHA-256, precomputed prompt text embeddings. ~100-photo pilot (`.local-photos/labeling-pilot/`, disjoint from the verification set) before migration 005; if `people` recall is far from 95%, add YuNet or revise the goal first.
+  - [x] Tooling: `scripts/fetch_models.py` (pinned `Xenova/clip-vit-base-patch32`, fp32 + int8, SHA-256), `core/inference/clip.py` preprocessing (center crop / pad), `PROMPTS_V1` + committed `core/labeling/clip_vit_b32_prompts_v1.json` (pure-Python BPE, matches HF tokenizers), `scripts/pilot_sprint2.py`.
+  - [ ] Sort ~100 photos into `.local-photos/labeling-pilot/{people,screenshot,document,nature,other}/` (≥ ~40 `people`), run the pilot, apply the gate, pick fp32 vs int8 and crop vs pad, record the DEC.
 
 ### 2. Storage & Signals
 - [ ] **Migration 005 — `embeddings` + `labels` tables:** DAO methods; user labels (`source='user'`) survive rescans; contract `docs/labels.md`. Embedding payload on `FileResult`; `AnalyzerResult` stays scalar (DEC-011).

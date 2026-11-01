@@ -36,6 +36,11 @@ Phaicull uses a multi-layered approach to analyze your library:
   visual near-duplicates (pHash, not time); see [`docs/grouping.md`](docs/grouping.md).
   Ctrl+C stops a scan safely (exit code 130): finished batches stay saved, and the
   next scan picks up the rest.
+- **Models (Sprint 2 labeling, in progress):** `uv run python scripts/fetch_models.py` downloads
+  the pinned CLIP ViT-B/32 ONNX weights (MIT, ~440 MB, SHA-256 checked) into `.models/`. This is
+  the only step that uses the network; `phaicull scan` never downloads anything, and without the
+  weights it runs the Sprint 1 metrics only. The labeling pilot is
+  `uv run python scripts/pilot_sprint2.py` (see the Sprint 2 plan).
 
 **Supported image formats:** JPEG, PNG, HEIC/HEIF (iPhone), GIF, WebP. Files are
 validated by magic bytes, not extension; anything else is recorded as skipped.
