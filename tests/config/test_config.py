@@ -7,7 +7,14 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from core.config import Config, ScannerConfig, ThresholdsConfig, load_config
+from core.config import (
+    DEFAULT_MODELS_DIR,
+    Config,
+    ModelsConfig,
+    ScannerConfig,
+    ThresholdsConfig,
+    load_config,
+)
 
 # --- Default config ---
 
@@ -20,7 +27,17 @@ def test_load_config_none_returns_defaults() -> None:
     assert cfg.thresholds.brightness_min == 0.2
     assert cfg.thresholds.brightness_max == 0.9
     assert cfg.burst_window_seconds == 5.0
-    assert cfg.heavy_features_enabled is False
+    assert cfg.heavy_features_enabled is True
+    assert cfg.models.models_dir == DEFAULT_MODELS_DIR
+    assert cfg.models.clip_visual == "clip_visual.onnx"
+
+
+def test_example_toml_matches_defaults() -> None:
+    """phaicull.toml.example loads cleanly and keeps heavy_features_enabled = true."""
+    example_path = Path(__file__).resolve().parent.parent.parent / "phaicull.toml.example"
+    cfg = load_config(example_path)
+    assert cfg.heavy_features_enabled is True
+    assert cfg.phash_hamming_max == 6
 
 
 def test_load_config_missing_file_returns_defaults(tmp_path: Path) -> None:
@@ -35,11 +52,11 @@ def test_load_config_missing_file_returns_defaults(tmp_path: Path) -> None:
 
 
 def test_load_config_full_toml(tmp_path: Path) -> None:
-    """Load full config from TOML."""
+    """Load full config from TOML, including explicit heavy_features_enabled opt-out."""
     toml = tmp_path / "phaicull.toml"
     toml.write_text(
         """burst_window_seconds = 10.0
-heavy_features_enabled = true
+heavy_features_enabled = false
 
 [thresholds]
 blur_min = 0.2
@@ -53,7 +70,7 @@ brightness_max = 0.95
     assert cfg.thresholds.brightness_min == 0.15
     assert cfg.thresholds.brightness_max == 0.95
     assert cfg.burst_window_seconds == 10.0
-    assert cfg.heavy_features_enabled is True
+    assert cfg.heavy_features_enabled is False
 
 
 def test_load_config_partial_toml(tmp_path: Path) -> None:
@@ -68,7 +85,7 @@ burst_window_seconds = 3.5
     cfg = load_config(toml)
     assert cfg.burst_window_seconds == 3.5
     assert cfg.thresholds.blur_min == 0.1  # default
-    assert cfg.heavy_features_enabled is False  # default
+    assert cfg.heavy_features_enabled is True  # default
 
 
 def test_load_config_thresholds_only(tmp_path: Path) -> None:
@@ -114,6 +131,58 @@ def test_scanner_max_workers_must_be_positive() -> None:
     """max_workers must be >= 1 when set."""
     with pytest.raises(ValidationError):
         ScannerConfig(max_workers=0)
+
+
+# --- Models section ---
+
+
+def test_load_config_models_section(tmp_path: Path) -> None:
+    """[models] section overrides models_dir and clip_visual."""
+    custom_dir = tmp_path / "custom_models"
+    toml = tmp_path / "phaicull.toml"
+    toml.write_text(
+        f"""
+[models]
+models_dir = "{custom_dir.as_posix()}"
+clip_visual = "custom_clip.onnx"
+""",
+        encoding="utf-8",
+    )
+    cfg = load_config(toml)
+    assert cfg.models.models_dir == custom_dir
+    assert cfg.models.clip_visual == "custom_clip.onnx"
+    assert cfg.models.clip_visual_path == (custom_dir / "custom_clip.onnx").resolve()
+
+
+def test_load_config_relative_models_dir_resolves_against_config_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relative models_dir is relative to the TOML file, not the current directory."""
+    config_dir = tmp_path / "cfg"
+    config_dir.mkdir()
+    toml = config_dir / "phaicull.toml"
+    toml.write_text('[models]\nmodels_dir = "weights"\n', encoding="utf-8")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    cfg = load_config(toml)
+    assert cfg.models.models_dir == (config_dir / "weights").resolve()
+    assert cfg.models.clip_visual_path == (config_dir / "weights" / "clip_visual.onnx").resolve()
+
+
+def test_models_config_resolve_path(tmp_path: Path) -> None:
+    """ModelsConfig.resolve_path handles relative names and absolute paths."""
+    models_cfg = ModelsConfig(models_dir=tmp_path)
+    assert models_cfg.resolve_path("foo.onnx") == (tmp_path / "foo.onnx").resolve()
+    abs_target = (tmp_path / "other" / "bar.onnx").resolve()
+    assert models_cfg.resolve_path(abs_target) == abs_target
+
+
+def test_models_config_rejects_empty_clip_visual() -> None:
+    """clip_visual filename cannot be empty."""
+    with pytest.raises(ValidationError):
+        ModelsConfig(clip_visual="")
 
 
 # --- Validation ---

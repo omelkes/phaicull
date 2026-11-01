@@ -11,6 +11,40 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+DEFAULT_MODELS_DIR = Path(__file__).resolve().parent.parent / ".models"
+
+
+def resolve_model_path(model_file: str | Path, models_dir: Path = DEFAULT_MODELS_DIR) -> Path:
+    """Resolve a model filename or path against ``models_dir`` (absolute paths kept as-is)."""
+    candidate = Path(model_file)
+    if candidate.is_absolute():
+        return candidate.resolve()
+    return (Path(models_dir) / candidate).resolve()
+
+
+class ModelsConfig(BaseModel):
+    """Paths and settings for local ONNX models (100% offline in .models/)."""
+
+    models_dir: Path = Field(
+        default=DEFAULT_MODELS_DIR,
+        description="Directory containing local ONNX model weights. A relative path in "
+        "phaicull.toml is resolved against the config file's folder.",
+    )
+    clip_visual: str = Field(
+        default="clip_visual.onnx",
+        min_length=1,
+        description="CLIP visual encoder ONNX filename (under models_dir) or path.",
+    )
+
+    def resolve_path(self, model_file: str | Path) -> Path:
+        """Resolve a model filename or path against models_dir."""
+        return resolve_model_path(model_file, self.models_dir)
+
+    @property
+    def clip_visual_path(self) -> Path:
+        """Resolved path to the CLIP visual encoder ONNX model."""
+        return self.resolve_path(self.clip_visual)
+
 
 class ThresholdsConfig(BaseModel):
     """Thresholds for blur and brightness metrics (0–1 normalized)."""
@@ -90,6 +124,10 @@ class Config(BaseModel):
         default_factory=ScannerConfig,
         description="Scan pipeline settings (worker pool size).",
     )
+    models: ModelsConfig = Field(
+        default_factory=ModelsConfig,
+        description="Local ONNX model paths and settings.",
+    )
     burst_window_seconds: float = Field(
         default=5.0,
         ge=0.1,
@@ -104,8 +142,8 @@ class Config(BaseModel):
         description="Max pHash Hamming distance for two photos to count as near-duplicates.",
     )
     heavy_features_enabled: bool = Field(
-        default=False,
-        description="Enable heavy analyzers (e.g. CLIP, face mesh).",
+        default=True,
+        description="Enable heavy analyzers (e.g. CLIP, face mesh); false opts out.",
     )
 
 
@@ -125,4 +163,7 @@ def load_config(path: Path | None = None) -> Config:
         return Config()
     with path.open("rb") as f:
         raw = tomllib.load(f)
-    return Config.model_validate(raw)
+    cfg = Config.model_validate(raw)
+    if not cfg.models.models_dir.is_absolute():
+        cfg.models.models_dir = (path.parent / cfg.models.models_dir).resolve()
+    return cfg

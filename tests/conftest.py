@@ -76,6 +76,64 @@ def extreme_aspect_ratio_image(tmp_path: Path) -> Path:
     return path
 
 
+# --- Synthetic ONNX model fixture ---
+
+
+def build_identity_onnx_bytes(dim: int = 4) -> bytes:
+    """Build a minimal valid ONNX ModelProto (Identity: x[N, dim] -> y[N, dim], float32).
+
+    Constructed directly in protobuf wire format (~88 bytes) so unit tests
+    never need the heavy ``onnx`` or ``torch`` packages.
+    """
+
+    def _varint(val: int) -> bytes:
+        out = bytearray()
+        while val > 0x7F:
+            out.append((val & 0x7F) | 0x80)
+            val >>= 7
+        out.append(val & 0x7F)
+        return bytes(out)
+
+    def _f_varint(field_num: int, val: int) -> bytes:
+        return _varint((field_num << 3) | 0) + _varint(val)
+
+    def _f_bytes(field_num: int, data: bytes) -> bytes:
+        return _varint((field_num << 3) | 2) + _varint(len(data)) + data
+
+    def _f_str(field_num: int, text: str) -> bytes:
+        return _f_bytes(field_num, text.encode("utf-8"))
+
+    dim_n = _f_str(2, "N")
+    dim_d = _f_varint(1, dim)
+    shape = _f_bytes(1, dim_n) + _f_bytes(1, dim_d)
+    tensor_type = _f_varint(1, 1) + _f_bytes(2, shape)  # elem_type=1 (FLOAT)
+    type_proto = _f_bytes(1, tensor_type)
+    vi_x = _f_str(1, "x") + _f_bytes(2, type_proto)
+    vi_y = _f_str(1, "y") + _f_bytes(2, type_proto)
+    node = (
+        _f_str(1, "x")
+        + _f_str(2, "y")
+        + _f_str(3, "identity_node")
+        + _f_str(4, "Identity")
+    )
+    graph = (
+        _f_bytes(1, node)
+        + _f_str(2, "tiny_identity_graph")
+        + _f_bytes(11, vi_x)
+        + _f_bytes(12, vi_y)
+    )
+    opset = _f_str(1, "") + _f_varint(2, 13)
+    return _f_varint(1, 8) + _f_bytes(7, graph) + _f_bytes(8, opset)
+
+
+@pytest.fixture
+def tiny_onnx_model(tmp_path: Path) -> Path:
+    """Path to a tiny synthetic valid .onnx model (Identity float32 [N, 4] -> [N, 4])."""
+    model_path = tmp_path / "tiny_identity.onnx"
+    model_path.write_bytes(build_identity_onnx_bytes(dim=4))
+    return model_path
+
+
 # --- Temp SQLite DB factory fixtures ---
 
 

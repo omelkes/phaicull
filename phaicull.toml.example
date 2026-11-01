@@ -6,7 +6,9 @@
 phash_hamming_max = 6
 # Unused by grouping (grouping is visual, not time-based); kept for compatibility.
 burst_window_seconds = 5.0
-heavy_features_enabled = false
+# Enable ONNX-based analyzers and labeling when model weights exist in .models/.
+# Set to false to opt out and run fast Sprint 1 metrics only.
+heavy_features_enabled = true
 
 [thresholds]
 blur_min = 0.1
@@ -20,3 +22,9 @@ max_image_dimension = 30000
 [scanner]
 # Worker process count for image analysis. Omit (or comment out) to use CPU count.
 # max_workers = 4
+
+[models]
+# Directory containing local ONNX model weights (default: .models/ in the repo root).
+# A relative path is resolved against the folder of this config file.
+# models_dir = ".models"
+# clip_visual = "clip_visual.onnx"

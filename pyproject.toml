@@ -14,6 +14,9 @@ dependencies = [
     "pillow-heif>=0.18.0",
     "opencv-python-headless>=4.8.0",
     "numpy>=1.26.0",
+    # onnxruntime 1.24+ ships no Intel macOS wheels; 1.23.x is the last that does.
+    "onnxruntime>=1.20.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "onnxruntime>=1.20.0,<1.24; sys_platform == 'darwin' and platform_machine == 'x86_64'",
 ]
 
 [project.scripts]
@@ -59,5 +62,5 @@ strict = true
 files = ["core", "scripts"]
 
 [[tool.mypy.overrides]]
-module = ["pillow_heif", "cv2"]
+module = ["pillow_heif", "cv2", "onnxruntime"]
 ignore_missing_imports = true

@@ -5,11 +5,12 @@ alwaysApply: true
 
 # Phaicull Codebase Map
 
-Offline-first photo-culling CLI. Python 3.12+, uv, Typer + rich, loguru, Pydantic v2, SQLite (WAL). Run: `uv run phaicull scan <folder>`; tests: `uv run pytest` (~120 tests).
+Offline-first photo-culling CLI. Python 3.12+, uv, Typer + rich, loguru, Pydantic v2, SQLite (WAL). Run: `uv run phaicull scan <folder>`; tests: `uv run pytest` (~290 tests).
 
 ## Architecture (Brain/Brawn)
 - `core/cli.py` — Typer entry point (`phaicull scan <folder> [--config]`).
-- `core/config.py` — Pydantic `Config` loaded from TOML (`phaicull.toml.example`): thresholds, loader limits, scanner.max_workers, burst window.
+- `core/config.py` — Pydantic `Config` loaded from TOML (`phaicull.toml.example`): thresholds, loader limits, scanner.max_workers, models (`ModelsConfig`), burst window, `heavy_features_enabled` (default true).
+- `core/inference/` — `session.py` (worker-cached ONNX `InferenceSession` on CPU, `intra_op_num_threads=1`, missing/invalid model → `None` + one WARNING).
 - `core/scanner/` — `walker.py` (discovery → `DiscoveryResult(valid, rejected_mime)`; gates: skip own phaicull/ dir, path-safety, MIME), `pipeline.py` (Brain: asyncio orchestration, batch DB commits of 50; writes `skipped_invalid_mime` status rows for MIME rejects), `worker.py` (Brawn: per-file `process_file` in ProcessPoolExecutor — hash, decode once, run all analyzers on the array, count analyzer_errors; never raises).
 - `core/loader/image_loader.py` — safe decode (size/dimension checks → Pillow → EXIF orient → BGR ndarray). Formats: JPEG/PNG/HEIC/GIF/WebP (DEC-008).
 - `core/analyzers/` — `BaseAnalyzer` contract v2 (DEC-007): one metric each, input decoded BGR `np.ndarray` + `Path` for context, output `AnalyzerResult|None`; must not re-decode or mutate the array. `get_sprint1_analyzers()` returns Blur/Exposure/Contrast/Duplicates.
@@ -22,13 +23,11 @@ Offline-first photo-culling CLI. Python 3.12+, uv, Typer + rich, loguru, Pydanti
 - Contracts (stable APIs) documented in `docs/`: `json_contract_scan_v1.md`, `progress_contract.md`, `features_schema_v1.md`, `grouping.md`, `decisions.md` (DEC-001..009), `adr-001.md`.
 - Working plans (not contracts): `docs/plan/` — checklist stays in `TODO.md`.
 
-## Current status (Sprint 1, mid-way)
-- DONE: Sprint 0 foundation; Sprint 1 infra — DB schema/migrations/DAO, loader, MIME/EXIF/path-safety utils, Brain/Brawn pipeline, CLI scan skeleton, all contracts documented. Tech-debt sweep 2026-07-03 (see TODO.md Bugs section): error counting, MIME-reject status rows, group_id-preserving upsert, analyzer contract v2, cpu_count workers, ruff+mypy(strict)+CI.
-- DONE (sprint1-analyzers): normalization utils (`core/utils/normalization.py`) and Sprint 1 analyzers implemented — Blur (Laplacian variance, log_norm 5..2000, 1024px working size), Exposure (mean brightness linear 0-1), Contrast (RMS / grayscale std, linear 0..127.5), Duplicates (DCT pHash, AC-median, 16-hex-char). Scans now write real metrics.
-- DONE (sprint1-grouping): `core/grouping/` — `phash_cluster.py` (pure union-find on Hamming ≤ `phash_hamming_max`, default 6) and `service.py` (`regroup`: reconciles `files.group_id` with clusters in one transaction, no-op when unchanged, clears stale ids). Called at the end of `run_scan`; failures keep metrics. Visual only, never time. Contract: `docs/grouping.md`, DEC-009.
-- DONE (sprint1-thumbnailer): `core/utils/thumbnail.py` — worker resizes the decoded array (300px, JPEG q85, no upscale) into `phaicull/thumbs/.staging/<uuid>.jpg`; Brain renames to `thumb_<files.id>.jpg` after insert, deletes it when a file becomes `load_failed`. Summary: `thumbnails`, `thumbnail_errors`. Contract: `docs/thumbnails.md`.
-- DONE (sprint1-cli-resilience): results written in discovery order (stable `files.id` for any worker count); `files.status_reason` (migration 004, `LoadFailure` codes, DEC-010); Ctrl+C → rollback partial batch + orphan thumbnails, cancel queued work, skip grouping, exit 130 (`_sigint_ignored` during cleanup; workers ignore SIGINT). Plan: `docs/plan/sprint1-cli-resilience.md`.
-- DONE Sprint 1 verification (2026-10-21): 1000 × 12 MP in 168.2 s, groups stable, real blur benchmark worst-10 pass (14 blurry / 10 sharp). Blur score mixes in scene texture (busy blurry scenes can outrank smooth sharp ones).
+## Current status (Sprint 2 in progress)
+- DONE: Sprint 0 foundation; Sprint 1 complete (verified 2026-10-21: 1000 × 12 MP in 168.2 s, groups stable, real blur benchmark worst-10 pass).
+- IN PROGRESS (Sprint 2 — Filtering & Labeling, `docs/plan/sprint2-filtering-labeling.md`):
+  - DONE (S2.1): `onnxruntime` CPU inference foundation (`core/inference/session.py`), `ModelsConfig`, `heavy_features_enabled` default true.
+  - NEXT (S2.2): CLIP model selection, `scripts/fetch_models.py`, precomputed prompt embeddings, and ~100-photo pilot gate.
 - NOT DONE: `--json` output, progress events, pruning rows for moved/deleted files.
 - Test fixtures are synthetic (generated in `tests/conftest.py`); `.local-photos/` is gitignored for real photos, `benchmark/{blurry,sharp}/` expected there.
 - Tooling: `uv run ruff check core tests scripts`, `uv run mypy` (strict, core + scripts), CI in `.github/workflows/ci.yml`.

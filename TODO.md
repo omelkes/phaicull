@@ -131,7 +131,7 @@ Plan for this sprint: [`docs/plan/sprint2-filtering-labeling.md`](docs/plan/spri
 Goal: label 1,000 phone photos (`people`, `screenshot`, `document`, `nature`, `other`) in ≤ 15 min machine time, offline, `people` recall ≥ 95% / precision ≥ 90%; uncertain photos fall through to `other`; labels in DB; export by label (`copy` or `link`; `move` is Sprint 6).
 
 ### 1. ONNX Inference Foundation
-- [ ] **Unified ONNX Runtime (`core/inference/`):** Add `onnxruntime` (CPU, `intra_op_num_threads=1` per Brawn worker), `ModelsConfig` in `phaicull.toml`, and worker-cached `InferenceSession` loader in `.models/` with graceful `None` fallback when model weights are absent. `heavy_features_enabled` defaults to true in `core/config.py` and `phaicull.toml.example`; false is the opt-out.
+- [x] **Unified ONNX Runtime (`core/inference/`):** Add `onnxruntime` (CPU, `intra_op_num_threads=1` per Brawn worker), `ModelsConfig` in `phaicull.toml`, and worker-cached `InferenceSession` loader in `.models/` with graceful `None` fallback when model weights are absent. `heavy_features_enabled` defaults to true in `core/config.py` and `phaicull.toml.example`; false is the opt-out.
 - [ ] **CLIP model selection, fetch script & pilot gate:** Choose model (licence, speed, memory per worker), `scripts/fetch_models.py` with SHA-256, precomputed prompt text embeddings. ~100-photo pilot (`.local-photos/labeling-pilot/`, disjoint from the verification set) before migration 005; if `people` recall is far from 95%, add YuNet or revise the goal first.
 
 ### 2. Storage & Signals
