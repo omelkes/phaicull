@@ -121,40 +121,84 @@ Plan for this section: [`docs/plan/sprint1-verification.md`](docs/plan/sprint1-v
 - [x] **Sprint 1 success check** — `scripts/verify_sprint1.py run` (final run 2026-10-21, exit 0, 6 CPUs; details in the plan):
   - [x] Scan 1k photos < 5 minutes — 168.2 s for 1000 generated 12 MP JPEGs.
   - [x] Duplicate groups are stable across runs — 100 groups, identical membership in both scans (all 100 planted near-duplicates found).
-  - [x] Blur ranking correctly surfaces worst 10 images in the Benchmark Set — real photos (14 blurry, 10 sharp): 10/10. Separation is not perfect: 3 blurry photos and 1 motion-blur photo of busy scenes score above some sharp ones (Laplacian variance depends on scene content) → Sprint 2+ blur model.
+  - [x] Blur ranking correctly surfaces worst 10 images in the Benchmark Set — real photos (14 blurry, 10 sharp): 10/10. Separation is not perfect: 3 blurry photos and 1 motion-blur photo of busy scenes score above some sharp ones (Laplacian variance depends on scene content) → Sprint 3+ blur model.
 
 
 
-## 🧠 Sprint 2: The Smart Perception (AI & Aesthetic Scoring)
+## 🏷 Sprint 2: Filtering & Labeling (Find the Family Photos)
 
-- [ ] **Face Analysis:** Integrate MediaPipe to detect faces, count them, and check for "Eyes Open" (EAR).
-- [ ] **Aesthetic Backbone:** Integrate **CLIP** (via ONNX) to extract image embeddings. This is also the signal for activity/scene grouping (karts vs butterfly); see `[docs/plan/sprint1-grouping.md](docs/plan/sprint1-grouping.md)`.
-- [ ] **The "Best of" Logic:** Logic to auto-flag the 1-2 "Keepers" within a visual / activity group.
-- [ ] **CLI Finalization:** `culler.py scan --report` (Output a JSON summary of "Keep vs Junk").
+Plan for this sprint: [`docs/plan/sprint2-filtering-labeling.md`](docs/plan/sprint2-filtering-labeling.md).
+Goal: label 1,000 phone photos (`people`, `screenshot`, `document`, `nature`, `other`) in ≤ 15 min machine time, offline, `people` recall ≥ 95% / precision ≥ 90%; uncertain photos fall through to `other`; labels in DB; export by label (`copy` or `link`; `move` is Sprint 6).
 
+### 1. ONNX Inference Foundation
+- [ ] **Unified ONNX Runtime (`core/inference/`):** Add `onnxruntime` (CPU, `intra_op_num_threads=1` per Brawn worker), `ModelsConfig` in `phaicull.toml`, and worker-cached `InferenceSession` loader in `.models/` with graceful `None` fallback when model weights are absent. `heavy_features_enabled` defaults to true in `core/config.py` and `phaicull.toml.example`; false is the opt-out.
+- [ ] **CLIP model selection, fetch script & pilot gate:** Choose model (licence, speed, memory per worker), `scripts/fetch_models.py` with SHA-256, precomputed prompt text embeddings. ~100-photo pilot (`.local-photos/labeling-pilot/`, disjoint from the verification set) before migration 005; if `people` recall is far from 95%, add YuNet or revise the goal first.
 
+### 2. Storage & Signals
+- [ ] **Migration 005 — `embeddings` + `labels` tables:** DAO methods; user labels (`source='user'`) survive rescans; contract `docs/labels.md`. Embedding payload on `FileResult`; `AnalyzerResult` stays scalar (DEC-011).
+- [ ] **CLIP vision embedding (worker):** L2-normalized CLIP image embedding via ONNX, stored in `embeddings`. Reused by Sprints 3–4.
+- [ ] **Metadata hints:** screenshot hints (camera EXIF, PNG, screen-size match, file name). Parent directory is not a hint.
 
-## 💡 Sprint 3: The Brain Training and experiment (AI fine tuning learning phase)
+### 3. Labeling & CLI
+- [ ] **Labeler (`core/labeling/`):** Pure `classify_label(embedding, hints, thresholds)` function (reusable in Brawn for Sprint 3 single-pass face gating) + Brain DB pass writing `model` labels after each scan; visual floor on non-filename metadata hints so stripped-EXIF messaging photos stay `people`; fixed decision order screenshot → people → document/nature → `other` (uncertainty bucket).
+- [ ] **Threshold calibration:** freeze the thresholds (including the visual screenshot floor for hints) on the pilot set only; never tune on the verification set.
+- [ ] **CLI `phaicull label list|set|clear`:** view counts, correct labels; `<file>` accepts relative/absolute path, exported symlink (`Path.resolve()`), or unique bare filename.
+- [ ] **CLI `phaicull export --label <l> --to <dest> [--mode copy|link] [--dry-run]`:** copy default, never overwrite, destination outside the scan root, missing-on-disk files skipped and counted. No `move`.
 
-Sprint 3 is experimental and may be partially abandoned without blocking the product.
-Try and decide the best result
-
-- [ ] **Dataset Curation:** Create a small test set of "Good" vs "Bad" family photos for internal benchmarking.
-- [ ] **Aesthetic Scorer:** Research/Train a lightweight MLP (Multi-Layer Perceptron) that maps CLIP embeddings to an "Aesthetic Score."
-- [ ] **Scoring Engine:** 
-  - [ ] Implement the "Heuristic Scorer" (Weights: Focus + Eyes Open + Smile).
-  - [ ] Implement the "Aesthetic Scorer" (Small MLP/Linear model on top of CLIP).
-- [ ] **Face Analysis:** Integrate MediaPipe for "Face Mesh" to detect:
-  - [ ] Eye closure (EAR - Eye Aspect Ratio).
-  - [ ] Smile detection (Mouth curvature).
-  - [ ] Expression signals (eye openness, mouth state – experimental)
-- [ ] **Model Export:** Convert models to ONNX format for high-speed cross-platform execution (CoreML on Mac, DirectML/ONNX on Windows).
-
-- 
+### 4. Verification
+- [ ] **Sprint 2 success check (`scripts/verify_sprint2.py`):** hand-sorted `.local-photos/labeling/<label>/` (~1,000 photos, precedence matches the plan, truth folder name stripped from scanned paths); time, `people` recall/precision, determinism, override survives rescan, export.
 
 
 
-## 🖼 Sprint 4: Native UI (The Viewer)
+## 🧠 Sprint 3: The Smart Perception (Local AI Inference & Heuristic Culling)
+
+Plan for this sprint: [`docs/plan/sprint3-smart-perception.md`](docs/plan/sprint3-smart-perception.md).
+Draft — reopen before implementation. Open questions in the plan (culling unit vs activity groups, which landmark model, which faces count & face-crop normalization, `NULL` handling, where a keeper is stored, single-pass `people` gate in Brawn, unchanged-file rescan skip). Reuses the ONNX runtime, CLIP embeddings, and pure `classify_label` helper from Sprint 2.
+Draft goal: face-aware focus fixes the known Sprint 1 busy-scene blur misses; eyes open/closed separate on a small set; keepers are deterministic and a user override survives a rescan. Smile is stored and is not in the pass gate. Activity grouping is not in the goal until its question is answered.
+
+### 1. Subject Perception (Faces & Expressions — Priority 1)
+- [ ] **Face model choice:** named detector + landmark ONNX, licence, speed, blink pilot, before analyzer code.
+- [ ] **Face & Landmark Pipeline (`core/inference/face_pipeline.py`):** Per-image cached face detection + landmarks, gated on effective `people` label in the same single decode pass. Largest face stays if it is large enough for landmarks; area gate is for extra faces (question in the plan, do not freeze 0.5% yet).
+- [ ] **Face Analyzers (`core/analyzers/face_*.py`):** Four idempotent `BaseAnalyzer` subclasses with 4-category tests (`docs/features_schema_v2.md`):
+  - [ ] `face_count` — number of eligible detected faces.
+  - [ ] `face_sharpness_score` — Laplacian sharpness on detected face crops (capped working size e.g. 256px, calibrated `_FACE_VAR_LO` / `_FACE_VAR_HI`; fixes Sprint 1 busy-background blur ranking).
+  - [ ] `eyes_open_score` — Eye Aspect Ratio; unknown (`None`) is not a closed eye.
+  - [ ] `smile_score` — mouth curvature / expression score from landmarks (stored, not in the pass gate).
+
+### 2. Scene Perception & Activity Grouping (Priority 2, open)
+- [ ] **Activity / Scene Grouping (`core/grouping/`):** Only if the plan's group question keeps it in this sprint. Otherwise keepers use Sprint 1 near-duplicate groups. One `group_id` cannot be both a burst and an activity; see [`docs/grouping.md`](docs/grouping.md).
+
+### 3. Heuristic Scoring, "Best-Of" Keepers & CLI Output (Priority 3)
+- [ ] **Heuristic Scorer & "Best-Of" Logic (`core/scoring/`):** Provisional weights. Missing metrics drop out of the sum. Hard junk ignores unknown eyes. Keeper row on `file_id` with `source=model|user` (user override survives a rescan). `HeuristicScorer` implements a `BaseScorer` interface (`core/scoring/base.py`) so the Sprint 4 learned scorer plugs in without changing callers. Top keeper inside a near-duplicate group; ungrouped non-junk stays keep.
+- [ ] **CLI Finalization (`--json` & `--report`):** Emit the `docs/json_contract_scan_v1.md` JSON output (optional label + keeper fields) and a human-readable "Keep vs. Discard" report table on `phaicull scan`.
+- [ ] **Sprint 3 success check (`scripts/verify_sprint3.py`):** blur-benchmark order, eyes separation, deterministic keepers, override survives, time recorded.
+
+
+
+## 💡 Sprint 4: The Brain Training & Experimentation (Learned Scoring & Fine-Tuning)
+
+Plan for this sprint: [`docs/plan/sprint4-brain-training.md`](docs/plan/sprint4-brain-training.md).
+Draft — reopen before implementation (notes in the plan: heuristic is already measured in Sprint 3, labels join on file identity, face-gate and junk-rule questions change the features and the regret target).
+Sprint 4 is experimental and builds on the cached SQLite features/embeddings from Sprints 2–3. Any model that does not beat the Sprint 3 Heuristic Scorer on the benchmark is discarded without blocking Sprint 5.
+
+### 1. Dataset Curation & Local Labeling (`.local-photos/`)
+- [ ] **Benchmark & Burst Dataset (`scripts/label_bursts.py`):** Standardize `.local-photos/benchmark/` (blurry, sharp, eyes_closed, other-faults) and `.local-photos/bursts/` (`labels.json` with human `keepers` and `discards` per burst + synthetic hard-negative augmentations).
+
+### 2. Feature Pipeline & Zero-Shot Aesthetic Baseline
+- [ ] **Feature Vector Assembler (`core/scoring/features.py`):** Assemble fast technical + subject/face (`face_vs_bg_blur_ratio`) + 512-d CLIP embeddings directly from `phaicull.db` (zero image re-decoding during training).
+- [ ] **Pre-trained Aesthetic Scorer (`core/scoring/aesthetic.py`):** Integrate the open-weights LAION aesthetic V1 linear head for ViT-B/32 (`.models/clip_aesthetic.onnx`) mapping stored `clip_embedding` to `aesthetic_score` ($0..1$). Runs in Brain on stored embeddings; not a `BaseAnalyzer` (its input is a vector, not an image).
+
+### 3. Model Training & Ranking Experiments ("Try and Decide")
+- [ ] **Learned Subject-Blur Classifier (`scripts/train_scorer.py`):** Train and cross-validate a blur detector combining global blur, `face_vs_bg_blur_ratio`, and CLIP features to fix busy-scene blur false negatives.
+- [ ] **Pairwise Learning-to-Rank Scorer (`scripts/train_scorer.py`):** Train Bradley–Terry / RankNet pairwise models on within-burst preferences (`keepers` $\succ$ `discards`), comparing an interpretable 11-feature scalar ranker against a regularized MLP on `CLIP + scalars`.
+
+### 4. Evaluation & ONNX Export
+- [ ] **Model Export & Pluggable Scorer (`core/scoring/`):** Export winning model weights to `.models/ranker_v1.onnx` (`< 5 MB`) and wire `OnnxLearnedScorer` with automatic fallback to `HeuristicScorer`.
+- [ ] **Sprint 4 Verification (`scripts/verify_sprint4.py`):** Benchmark Sprint 3 Heuristic vs. Sprint 4 Learned Scorer on Burst Top-1 Accuracy, Top-2 Hit Rate, Regret Rate ($\le 5\%$), and Blur Benchmark separation.
+
+
+
+## 🖼 Sprint 5: Native UI (The Viewer)
 
 - **Data Protocol:** Establish the "Watcher" pattern (UI reads SQLite as the Python CLI populates it).
 
@@ -176,9 +220,9 @@ Try and decide the best result
 
 
 
-## 🚀 Sprint 5: Refinement & Active Learning
+## 🚀 Sprint 6: Refinement & Active Learning
 
-- [ ] **Export Workflow:** "Move Discarded to Trash" or "Copy Keepers to Folder" functionality.
+- [ ] **Export Workflow:** `export --mode move` (rewrites or deletes `files` rows; meets the stale-row bug), plus "Move Discarded to Trash" / "Copy Keepers to Folder". Sprint 2 ships `copy` and `link` only.
 - [ ] **User Feedback Loop:** Store user "overrides" in SQLite (if user keeps a photo AI hated).
 - [ ] **Personalization:** Basic script to re-train the Aesthetic Scorer based on user's local "Keep" history.
 - [ ] **RAW Support:** Integrate `rawpy` for professional camera support.
