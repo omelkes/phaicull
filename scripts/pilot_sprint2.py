@@ -10,7 +10,7 @@ Ground truth comes from `<pilot>/phaicull/labels.json` (written by `scripts/labe
 mapped to Sprint 2's v1 labels (`people`, `screenshot`, `document`, `nature`, `other`) via
 `sprint2_label_for` (`screenshot` > `people`/`family` > `document` > `nature`/`animal` > `other`).
 Unreviewed photos in the folder are ignored. Every visual model variant (fp32, int8) runs in its
-own fresh single-worker process, so peak RSS is what one scan worker uses on these
+own fresh single-worker process (`spawn`), so peak RSS is what one scan worker uses on these
 photos. Both framing modes (center crop, pad to square) are scored from the same decode.
 
 For each variant x mode it reports `people` recall/precision over a threshold sweep on two
@@ -29,6 +29,7 @@ Fully offline; writes only the report file.
 from __future__ import annotations
 
 import hashlib
+import multiprocessing as mp
 import statistics
 import sys
 import time
@@ -384,7 +385,7 @@ def main(
             skipped[name] = "SHA-256 not listed in the prompt file (rebuild prompt embeddings)"
             continue
         typer.echo(f"Embedding with {name} in a fresh worker…")
-        with ProcessPoolExecutor(max_workers=1) as pool:
+        with ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context("spawn")) as pool:
             run = pool.submit(
                 embed_variant,
                 model_path,
