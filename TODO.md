@@ -134,7 +134,7 @@ Goal: label 1,000 phone photos (`people`, `screenshot`, `document`, `nature`, `o
 - [x] **Unified ONNX Runtime (`core/inference/`):** Add `onnxruntime` (CPU, `intra_op_num_threads=1` per Brawn worker), `ModelsConfig` in `phaicull.toml`, and worker-cached `InferenceSession` loader in `.models/` with graceful `None` fallback when model weights are absent. `heavy_features_enabled` defaults to true in `core/config.py` and `phaicull.toml.example`; false is the opt-out.
 - [ ] **CLIP model selection, fetch script & pilot gate:** Choose model (licence, speed, memory per worker), `scripts/fetch_models.py` with SHA-256, precomputed prompt text embeddings. ~100-photo pilot (`.local-photos/labeling-pilot/`, disjoint from the verification set) before migration 005; if `people` recall is far from 95%, add YuNet or revise the goal first.
   - [x] Tooling: `scripts/fetch_models.py` (pinned `Xenova/clip-vit-base-patch32`, fp32 + int8, SHA-256), `core/inference/clip.py` preprocessing (center crop / pad), `PROMPTS_V1` + committed `core/labeling/clip_vit_b32_prompts_v1.json` (pure-Python BPE, matches HF tokenizers), `scripts/pilot_sprint2.py`.
-  - [ ] Sort ~100 photos into `.local-photos/labeling-pilot/{people,screenshot,document,nature,other}/` (≥ ~40 `people`), run the pilot, apply the gate, pick fp32 vs int8 and crop vs pad, record the DEC.
+  - [ ] Label ~100 photos in `.local-photos/labeling-pilot/` with `scripts/label_photos.py` (≥ ~40 `people`/`family`), run `scripts/pilot_sprint2.py`, apply the gate, pick fp32 vs int8 and crop vs pad, record the DEC.
 
 ### 2. Storage & Signals
 - [ ] **Migration 005 — `embeddings` + `labels` tables:** DAO methods; user labels (`source='user'`) survive rescans; contract `docs/labels.md`. Embedding payload on `FileResult`; `AnalyzerResult` stays scalar (DEC-011).
@@ -148,7 +148,8 @@ Goal: label 1,000 phone photos (`people`, `screenshot`, `document`, `nature`, `o
 - [ ] **CLI `phaicull export --label <l> --to <dest> [--mode copy|link] [--dry-run]`:** copy default, never overwrite, destination outside the scan root, missing-on-disk files skipped and counted. No `move`.
 
 ### 4. Verification
-- [ ] **Sprint 2 success check (`scripts/verify_sprint2.py`):** hand-sorted `.local-photos/labeling/<label>/` (~1,000 photos, precedence matches the plan, truth folder name stripped from scanned paths); time, `people` recall/precision, determinism, override survives rescan, export.
+- [x] **Hand-labeling helper (`scripts/label_photos.py`, `core/labeling/ground_truth.py`):** offline Tkinter window + shared `<folder>/phaicull/labels.json` schema (`label_file_path(folder)`; version 1, relative POSIX keys, `[]` = reviewed/none) with 3 tag groups across sprints — Content (`people`, `screenshot`, `document`, `nature`, `animal`, `other`), Who (`family`, implies `people`), Quality/Defects (`blurry`, `noisy`, `dark`, `overexposed`, `eyes_closed`, `good`) — and `sprint2_label_for` precedence mapping. Letter shortcuts (underlined), ASCII-only widget text, controls stay visible for tall photos. No new dependency.
+- [ ] **Sprint 2 success check (`scripts/verify_sprint2.py`):** hand-labeled `.local-photos/labeling/` (`phaicull/labels.json`, ~1,000 photos, Sprint 2 v1 label derived via `sprint2_label_for` precedence); time, `people` recall/precision, determinism, override survives rescan, export.
 
 
 

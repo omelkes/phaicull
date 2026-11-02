@@ -56,6 +56,22 @@ uv run python scripts/verify_sprint1.py run --photos .local-photos/synthetic/pho
 
 Exit code 0 = all passed, 1 = a check failed, 2 = a check could not run (not enough photos).
 
+**Hand-labeling test photos** (small offline Tkinter window; format in `core/labeling/ground_truth.py` and the script docstring):
+
+```bash
+uv run python scripts/label_photos.py .local-photos/labeling-pilot   # writes .local-photos/labeling-pilot/phaicull/labels.json
+```
+
+Three tag groups per photo (any combination, reusable across Sprints 2–4 and family/identity filtering):
+- **Content:** `people` (`P`), `screenshot` (`S`), `document` (`D`), `nature` (`N`), `animal` (`A`), `other` (`O`)
+- **Who:** `family` (`F`, automatically includes `people`)
+- **Quality / Defects:** `blurry` (`B`), `noisy` (`I`; grain, dots, blocky artifacts), `dark` (`K`), `overexposed` (`E`), `eyes_closed` (`C`), `good` (`G`)
+
+The shortcut letter is underlined on each checkbox in the window.
+
+Navigation: `→`/`Space`/`Enter` = done and next, `←` = back, `U` = next unlabeled, `Esc`/`Q` = quit.
+Every change is saved immediately; reopening continues at the first unlabeled photo.
+
 **Test directories:**
 - `tests/fixtures/images/` — committed basic images for unit tests (CI, contributors)
 - `.local-photos/` — gitignored directory for real photo testing and model training (never committed)
