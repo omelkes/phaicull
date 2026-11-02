@@ -160,9 +160,16 @@ S2.2; if `workers × model` is too large, cap workers for the CLIP stage
 
 ### Pilot gate (S2.2, before migration 005)
 
-Sort about **100** real phone photos into the same five folders (same
-precedence), with at least ~40 `people` shots that include small, far, and
-back-of-head children. Run the candidate ONNX model on them and record:
+Label about **100** real phone photos in `.local-photos/labeling-pilot/` with
+`scripts/label_photos.py` (stored at `.local-photos/labeling-pilot/phaicull/labels.json`),
+with at least ~40 `people`/`family` shots that include small, far, and
+back-of-head children. `sprint2_label_for` maps each reviewed photo's multi-label
+tags (`Content`: `people`, `screenshot`, `document`, `nature`, `animal`, `other`;
+`Who`: `family`; `Quality`: `blurry`, `noisy`, `dark`, `overexposed`, `eyes_closed`, `good`)
+to Sprint 2's v1 label by the precedence table (`screenshot` > `people`/`family` >
+`document` > `nature`/`animal` > `other`), so the same labeled folder also serves
+later quality/defect and family-vs-friends checks without moving files into
+subfolders. Run the candidate ONNX model on them and record:
 
 - `people` recall and precision at a recall-biased threshold
 - per-image latency and RSS per worker on 12 MP photos
@@ -178,8 +185,9 @@ The pilot lives in its own folder, `.local-photos/labeling-pilot/`, and its
 photos must **not** appear in `.local-photos/labeling/`. S2.7 tunes thresholds
 on the pilot, so scoring the same photos in S2.10 would inflate recall.
 `verify_sprint2.py` refuses to run (exit 2) if a pilot file (same
-`content_hash`) is also in the verification set. The folder name is ground
-truth for the script. It is not a model input.
+`content_hash`) is also in the verification set. Ground truth lives in
+`<folder>/phaicull/labels.json` (which `discover_files` skips), never in parent
+folder names.
 
 With ~40 `people` photos, one photo moves pilot recall by 2.5%. Pilot numbers
 are a go/no-go signal, not the measured result.
@@ -374,28 +382,27 @@ the contract for the Sprint 3 `--json` task.
 
 ## Verification (`scripts/verify_sprint2.py`)
 
-Ground truth mirrors the Sprint 1 benchmark: hand-sorted folders, gitignored.
+Ground truth uses `scripts/label_photos.py`, writing `.local-photos/labeling/phaicull/labels.json`
+(gitignored):
 
 ```
-.local-photos/labeling/people/
-.local-photos/labeling/screenshot/
-.local-photos/labeling/document/
-.local-photos/labeling/nature/
-.local-photos/labeling/other/
+.local-photos/labeling/                   # ~1,000 real phone photos in any folder layout
+.local-photos/labeling/phaicull/labels.json
 ```
 
-~1,000 real phone photos in total, sorted once by hand. The **folder name
-is the truth label**, and the sort follows the precedence table above. A
-screenshot that contains a child is truth `screenshot`, not `people`.
+~1,000 real phone photos in total, labeled once by hand with `scripts/label_photos.py`.
+`sprint2_label_for` derives each reviewed photo's Sprint 2 v1 truth label using the
+precedence table above (`screenshot` > `people`/`family` > `document` >
+`nature`/`animal` > `other`). A photo tagged `["screenshot", "people", "family"]`
+is truth `screenshot`, while preserving the `family` and defect tags for later sprints.
 
-Sort the truth set **before** looking at model output (expect 1–2 hours).
+Label the truth set **before** looking at model output (expect 1–2 hours).
 Correcting the model's guesses instead biases the truth toward the model and
 inflates recall.
 
-The script scores labels read from the DB. The parent directory name is not
-a hint and not a feature. Scan a copy whose paths do not contain the truth
-folder name (file names may still match `Screenshot_*` — that pattern is a
-real hint). Then check:
+The script scans `.local-photos/labeling/` directly (since truth is in
+`phaicull/labels.json`, not in parent directory names) and scores the model
+labels read from `phaicull.db`. Then check:
 
 | Check | Pass rule |
 |---|---|
@@ -433,7 +440,7 @@ Exit codes as in Sprint 1: 0 pass, 1 check failed, 2 could not run.
 ## Atomic Tasks (Implementation Order — One Commit Each)
 
 - [x] **S2.1 — ONNX Runtime & Model Config:** Add `onnxruntime` (needs approval: new dependency, offline-only); `ModelsConfig` in `core/config.py`; worker-cached `core/inference/session.py` (`intra_op_num_threads=1`, missing model → `None` + one WARNING). Default `heavy_features_enabled` to true in both `core/config.py` and `phaicull.toml.example` (false remains the opt-out). Tests with a tiny synthetic `.onnx` graph.
-- [ ] **S2.2 — CLIP Model Selection, Fetch Script & Pilot Gate:** (tooling done 2026-11-01, see "S2.2 tooling"; pilot run, gate and DEC wait for the hand-sorted pilot photos) Decide model (licence, speed, RSS per worker on 12 MP photos). `scripts/fetch_models.py` with SHA-256. Precompute prompt text embeddings into a shipped file stamped with `model_id`, visual-model SHA-256 and `label_set`. Pilot also compares center crop vs. pad-to-square. Run the ~100-photo pilot (`.local-photos/labeling-pilot/`, disjoint from the verification set) and apply the gate (YuNet booster or a revised goal before S2.3). Record DEC.
+- [ ] **S2.2 — CLIP Model Selection, Fetch Script & Pilot Gate:** (tooling done 2026-11-01, see "S2.2 tooling"; pilot run, gate and DEC wait for the hand-labeled pilot photos) Decide model (licence, speed, RSS per worker on 12 MP photos). `scripts/fetch_models.py` with SHA-256. Precompute prompt text embeddings into a shipped file stamped with `model_id`, visual-model SHA-256 and `label_set`. Pilot also compares center crop vs. pad-to-square. Run the ~100-photo pilot (`.local-photos/labeling-pilot/`, disjoint from the verification set) and apply the gate (YuNet booster or a revised goal before S2.3). Record DEC.
 - [ ] **S2.3 — Migration 005 + DAO:** `embeddings` and `labels` tables, DAO methods (upsert model label, set/clear user label, effective label query, list by label, drop user labels whose `content_hash` no longer matches). Contract doc `docs/labels.md`. `FileResult` embedding payload; `AnalyzerResult` stays scalar (DEC-011).
 - [ ] **S2.4 — CLIP embedding in the worker:** Preprocess decoded BGR array (224 px, crop mode chosen in S2.2, CLIP normalization), run ONNX, L2-normalize (float32), return the payload on `FileResult`, persist via DAO into `embeddings`. 4-category tests. (Not a scalar `AnalyzerResult`.) Brain checks the model file once before dispatch and passes `enabled=False` to workers when it is missing, so a scan logs one warning, not one per worker process.
 - [ ] **S2.5 — Metadata Hints:** Screenshot hints (camera EXIF present, PNG, screen-size match, file-name pattern) as analyzer metrics. Hints read the file name and the EXIF tags the loader already extracted (no second file open), not the parent directory. 4-category tests.
@@ -441,7 +448,7 @@ Exit codes as in Sprint 1: 0 pass, 1 check failed, 2 could not run.
 - [ ] **S2.7 — Threshold Calibration:** Sweep the four thresholds (plus visual screenshot floor for hints) on the pilot set only, maximizing `people` recall with precision and the other labels as constraints (five knobs on ~100 photos overfit easily; expect the 1,000-photo run to score a bit lower); freeze the recall-biased values in config; record the pilot confusion matrix in this plan. Mechanism stays in S2.6.
 - [ ] **S2.8 — CLI `phaicull label list|set|clear`:** Rich table of counts and files; user overrides; smart `<file>` resolution (relative/absolute path, exported symlink via `Path.resolve()`, or unique bare filename). CLI tests.
 - [ ] **S2.9 — CLI `phaicull export`:** `copy|link`, `--dry-run`, collision handling, refuse a destination inside the scan root, skip missing-on-disk files with a `missing` count, Windows link message. Tests on temp dirs. No `move`.
-- [ ] **S2.10 — Sprint 2 Verification:** `scripts/verify_sprint2.py` against `.local-photos/labeling/` (truth folders stripped from the scanned paths; exit 2 if any pilot photo is present); record results in this plan; README update.
+- [ ] **S2.10 — Sprint 2 Verification:** `scripts/verify_sprint2.py` against `.local-photos/labeling/` (`phaicull/labels.json`; exit 2 if any pilot photo is present); record results in this plan; README update.
 
 ## Out of Scope
 

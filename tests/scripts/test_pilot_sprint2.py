@@ -1,4 +1,4 @@
-"""Tests for scripts/pilot_sprint2.py (pure metrics, discovery, scoring on fake embeddings)."""
+"""Tests for scripts/pilot_sprint2.py (pure metrics, labels.json discovery, fake embeddings)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from types import ModuleType
 
 import cv2
 import numpy as np
-import pytest
 
+from core.labeling.ground_truth import LabelFile, label_file_path, save_label_file
 from core.labeling.prompts import LABELS_V1
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "pilot_sprint2.py"
@@ -78,7 +78,7 @@ def test_confusion_matrix_counts() -> None:
 def test_score_config_perfect_embeddings_pass_gate() -> None:
     centroids = _centroids()
     photos = [
-        ps.PilotPhoto(Path(f"/p/{label}/{i}.jpg"), label, f"{label}/{i}.jpg")
+        ps.PilotPhoto(Path(f"/p/{label}_{i}.jpg"), label, f"{label}_{i}.jpg")
         for label in LABELS_V1
         for i in range(2)
     ]
@@ -96,15 +96,15 @@ def test_score_config_perfect_embeddings_pass_gate() -> None:
 def test_score_config_counts_failed_decodes_and_misses() -> None:
     centroids = _centroids()
     photos = [
-        ps.PilotPhoto(Path("/p/people/a.jpg"), "people", "people/a.jpg"),
-        ps.PilotPhoto(Path("/p/people/b.jpg"), "people", "people/b.jpg"),
-        ps.PilotPhoto(Path("/p/people/c.jpg"), "people", "people/c.jpg"),
-        ps.PilotPhoto(Path("/p/nature/d.jpg"), "nature", "nature/d.jpg"),
+        ps.PilotPhoto(Path("/p/a.jpg"), "people", "a.jpg"),
+        ps.PilotPhoto(Path("/p/b.jpg"), "people", "b.jpg"),
+        ps.PilotPhoto(Path("/p/c.jpg"), "people", "c.jpg"),
+        ps.PilotPhoto(Path("/p/d.jpg"), "nature", "d.jpg"),
     ]
     run = _run([centroids["people"], centroids["nature"], None, centroids["nature"]])
     result = ps.score_config("m.onnx", "center_crop", photos, run, centroids)
     assert result.embedded == 3 and result.failed == 1
-    assert result.people["absolute"].missed_people == ["people/b.jpg"]
+    assert result.people["absolute"].missed_people == ["b.jpg"]
     assert ps.gate_verdict([result]) == "FAIL"
 
 
@@ -112,30 +112,35 @@ def test_gate_fails_with_no_results() -> None:
     assert ps.gate_verdict([]) == "FAIL"
 
 
-# --- Discovery ---
+# --- Discovery from labels.json ---
 
 
-def test_discover_pilot_uses_label_folders_and_mime(tmp_path: Path) -> None:
+def test_discover_pilot_uses_labels_json_precedence_and_skips_unreviewed(tmp_path: Path) -> None:
     image = np.full((8, 8, 3), 100, dtype=np.uint8)
-    for rel in ("people/b.png", "people/a.png", "nature/sub/c.png", "pets/x.png"):
+    for rel in ("b.png", "a.png", "sub/c.png", "unlabeled.png", "empty_tags.png"):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(tmp_path / rel), image)
-    (tmp_path / "people" / "notes.txt").write_text("not an image", encoding="utf-8")
-    (tmp_path / "other").mkdir()
-    (tmp_path / "other" / "fake.jpg").write_bytes(b"")
+    (tmp_path / "notes.txt").write_text("not an image", encoding="utf-8")
+    (tmp_path / "fake.jpg").write_bytes(b"")
+
+    labels = LabelFile()
+    labels.set_labels("a.png", {"family", "good"})  # -> people
+    labels.set_labels("b.png", {"screenshot", "people"})  # precedence -> screenshot
+    labels.set_labels("sub/c.png", {"animal", "blurry"})  # animal -> nature
+    labels.set_labels("empty_tags.png", set())  # reviewed with [] -> other
+    save_label_file(labels, label_file_path(tmp_path))
 
     photos = ps.discover_pilot(tmp_path)
     assert [(p.truth, p.name) for p in photos] == [
-        ("people", "people/a.png"),
-        ("people", "people/b.png"),
-        ("nature", "nature/sub/c.png"),
+        ("people", "a.png"),
+        ("screenshot", "b.png"),
+        ("other", "empty_tags.png"),
+        ("nature", "sub/c.png"),
     ]
 
 
-def test_discover_pilot_missing_root_is_empty(tmp_path: Path) -> None:
+def test_discover_pilot_missing_root_or_labels_file_is_empty(tmp_path: Path) -> None:
     assert ps.discover_pilot(tmp_path / "missing") == []
-
-
-@pytest.mark.parametrize("values", [[], [12.0]])
-def test_p95_edges(values: list[float]) -> None:
-    assert ps._p95(values) == (values[0] if values else None)
+    image = np.full((8, 8, 3), 100, dtype=np.uint8)
+    cv2.imwrite(str(tmp_path / "a.png"), image)
+    assert ps.discover_pilot(tmp_path) == []

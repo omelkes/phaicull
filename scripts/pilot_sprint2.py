@@ -1,15 +1,17 @@
-"""Sprint 2 pilot gate: CLIP zero-shot `people` recall on ~100 hand-sorted photos (S2.2).
+"""Sprint 2 pilot gate: CLIP zero-shot `people` recall on ~100 hand-labeled photos (S2.2).
 
 Plan and gate rule: docs/plan/sprint2-filtering-labeling.md ("Pilot gate").
 
     uv run python scripts/fetch_models.py
+    uv run python scripts/label_photos.py .local-photos/labeling-pilot
     uv run python scripts/pilot_sprint2.py                  # .local-photos/labeling-pilot/
 
-Ground truth is the first folder under the pilot root (`people/`, `screenshot/`, `document/`,
-`nature/`, `other/`, same precedence as the plan); the folder name is never a model input.
-Every visual model variant (fp32, int8) runs in its own fresh single-worker process, so the
-peak RSS is what one scan worker would use on these photos. Both framing modes (center crop,
-pad to square) are scored from the same decode.
+Ground truth comes from `<pilot>/phaicull/labels.json` (written by `scripts/label_photos.py`),
+mapped to Sprint 2's v1 labels (`people`, `screenshot`, `document`, `nature`, `other`) via
+`sprint2_label_for` (`screenshot` > `people`/`family` > `document` > `nature`/`animal` > `other`).
+Unreviewed photos in the folder are ignored. Every visual model variant (fp32, int8) runs in its
+own fresh single-worker process, so peak RSS is what one scan worker uses on these
+photos. Both framing modes (center crop, pad to square) are scored from the same decode.
 
 For each variant x mode it reports `people` recall/precision over a threshold sweep on two
 scores (`absolute`: people prompt-ensemble similarity, `margin`: people minus the best other
@@ -20,7 +22,7 @@ Gate: PASS if some variant x mode x score reaches `people` recall >= 85% at prec
 (the sprint goal is 95%; the pilot is a go/no-go signal). FAIL means add the YuNet booster
 or revise the goal before S2.3.
 
-Exit code: 0 gate passed, 1 gate failed, 2 could not run (no photos, models or prompt file).
+Exit code: 0 gate passed, 1 gate failed, 2 could not run (no labeled photos, models or prompts).
 Fully offline; writes only the report file.
 """
 
@@ -42,6 +44,13 @@ from pydantic import BaseModel
 from core.config import DEFAULT_MODELS_DIR, LoaderConfig
 from core.inference import get_session
 from core.inference.clip import FrameMode, embed_image
+from core.labeling.ground_truth import (
+    label_file_path,
+    list_photos,
+    load_label_file,
+    photo_key,
+    sprint2_label_for,
+)
 from core.labeling.prompts import (
     DEFAULT_PROMPT_FILE,
     LABELS_V1,
@@ -49,7 +58,6 @@ from core.labeling.prompts import (
     load_prompt_embeddings,
 )
 from core.loader.image_loader import try_load_image
-from core.scanner.walker import discover_files
 
 DEFAULT_PILOT = Path(".local-photos/labeling-pilot")
 DEFAULT_VARIANTS = ("clip_visual.onnx", "clip_visual_int8.onnx")
@@ -72,16 +80,20 @@ class PilotPhoto:
     name: str
 
 
-def discover_pilot(root: Path) -> list[PilotPhoto]:
-    """Supported images under `<root>/<label>/` for each v1 label, sorted, MIME-checked."""
+def discover_pilot(root: Path, label_file: Path | None = None) -> list[PilotPhoto]:
+    """Reviewed supported images under `root` with their Sprint 2 v1 truth from labels.json."""
     root = root.resolve()
+    labels_path = (label_file or label_file_path(root)).resolve()
+    if not root.is_dir() or not labels_path.is_file():
+        return []
+    data = load_label_file(labels_path)
     photos: list[PilotPhoto] = []
-    for label in LABELS_V1:
-        folder = root / label
-        if not folder.is_dir():
+    for path in list_photos(root):
+        key = photo_key(path, root)
+        raw_labels = data.labels_for(key)
+        if raw_labels is None:
             continue
-        for path in sorted(discover_files(folder).valid):
-            photos.append(PilotPhoto(path, label, path.relative_to(root).as_posix()))
+        photos.append(PilotPhoto(path, sprint2_label_for(raw_labels), key))
     return photos
 
 
@@ -321,9 +333,12 @@ def _sha256(path: Path) -> str:
 
 @app.command()
 def main(
-    pilot: Annotated[Path, typer.Option(help="Pilot root with one folder per label.")] = (
-        DEFAULT_PILOT
-    ),
+    pilot: Annotated[
+        Path, typer.Option(help="Pilot folder (with <pilot>/phaicull/labels.json).")
+    ] = DEFAULT_PILOT,
+    labels: Annotated[
+        Path | None, typer.Option(help="Label file (default: <pilot>/phaicull/labels.json).")
+    ] = None,
     models_dir: Annotated[Path, typer.Option(help="Directory with fetched models.")] = (
         DEFAULT_MODELS_DIR
     ),
@@ -337,11 +352,15 @@ def main(
 ) -> None:
     pilot = pilot.resolve()
     models_dir = models_dir.resolve()
-    photos = discover_pilot(pilot)
+    photos = discover_pilot(pilot, label_file=labels)
     counts = {label: sum(p.truth == label for p in photos) for label in LABELS_V1}
-    typer.echo(f"Pilot {pilot}: {len(photos)} photos " + str(counts))
+    typer.echo(f"Pilot {pilot}: {len(photos)} labeled photos " + str(counts))
     if counts[PEOPLE] == 0 or len(photos) == counts[PEOPLE]:
-        typer.echo("Need photos in people/ and in at least one other label folder.", err=True)
+        typer.echo(
+            f"Need labeled photos for 'people' and at least one other category in "
+            f"{labels or label_file_path(pilot)} (run scripts/label_photos.py {pilot}).",
+            err=True,
+        )
         sys.exit(2)
     if counts[PEOPLE] < MIN_PEOPLE:
         typer.echo(f"WARNING: only {counts[PEOPLE]} people photos (plan asks for ~{MIN_PEOPLE}).")
