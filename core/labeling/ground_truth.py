@@ -3,13 +3,15 @@
 One multi-label file per photo folder supports every sprint:
 - **Content (what):** ``people``, ``screenshot``, ``document``, ``nature``, ``animal``, ``other``
 - **Who (identity):** ``family`` (implies ``people``; separates family/children from friends)
-- **Technical:** ``blurry`` (the subject, not a soft background), ``noisy`` (sensor noise,
-  dots/blocks/artifacts), ``dark``, ``overexposed``
+- **Technical:** ``excellent`` or ``iffy`` (none = technically fine), plus defects ``blurry``
+  (the subject, not a soft background), ``noisy`` (sensor noise, dots/blocks/artifacts),
+  ``dark``, ``overexposed``
 - **Moment:** ``happy``, ``lovely``, ``great_moment``, ``eyes_closed``, ``awkward`` (odd
   expression or pose), ``bad_moment``
 - **Verdict:** ``good`` or ``bad`` (would you keep it); no verdict = an ordinary photo
 
 Technical and Moment tags may disagree (a blurry photo with a lovely moment can be ``good``).
+Labeling guide: ``docs/labeling_guide.md``.
 
 Keys of ``photos`` are POSIX paths relative to the labeled folder. A photo with ``[]`` was
 reviewed and none of the tags apply (maps to ``"other"`` in Sprint 2); a photo missing from
@@ -36,7 +38,7 @@ CONTENT_LABELS: tuple[str, ...] = (
     "other",
 )
 WHO_LABELS: tuple[str, ...] = ("family",)
-TECHNICAL_LABELS: tuple[str, ...] = ("blurry", "noisy", "dark", "overexposed")
+TECHNICAL_LABELS: tuple[str, ...] = ("excellent", "iffy", "blurry", "noisy", "dark", "overexposed")
 MOMENT_LABELS: tuple[str, ...] = (
     "happy",
     "lovely",
@@ -54,6 +56,12 @@ LABEL_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Verdict", VERDICT_LABELS),
 )
 LABELS: tuple[str, ...] = tuple(label for _, group in LABEL_GROUPS for label in group)
+# Pairs that contradict each other; the labeler clears the other tag when one is checked.
+CONFLICTING_LABELS: tuple[tuple[str, str], ...] = (
+    ("good", "bad"),
+    ("excellent", "iffy"),
+    *(("excellent", defect) for defect in ("blurry", "noisy", "dark", "overexposed")),
+)
 LABEL_FILENAME = "labels.json"
 
 

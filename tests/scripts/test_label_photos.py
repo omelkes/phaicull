@@ -45,7 +45,7 @@ def test_label_groups_cover_all_labels() -> None:
     assert grouped == lp.LABELS
     assert lp.CONTENT_LABELS == ("people", "screenshot", "document", "nature", "animal", "other")
     assert lp.WHO_LABELS == ("family",)
-    assert lp.TECHNICAL_LABELS == ("blurry", "noisy", "dark", "overexposed")
+    assert lp.TECHNICAL_LABELS == ("excellent", "iffy", "blurry", "noisy", "dark", "overexposed")
     assert lp.MOMENT_LABELS == (
         "happy",
         "lovely",
@@ -57,6 +57,12 @@ def test_label_groups_cover_all_labels() -> None:
     assert lp.VERDICT_LABELS == ("good", "bad")
     rowed = {name for row in lp.GROUP_ROWS for name in row}
     assert rowed == {name for name, _ in lp.LABEL_GROUPS} - {"Content", "Who"}
+
+
+def test_conflicting_labels_are_known_distinct_pairs() -> None:
+    for a, b in lp.CONFLICTING_LABELS:
+        assert a in lp.LABELS and b in lp.LABELS and a != b
+    assert len(set(lp.CONFLICTING_LABELS)) == len(lp.CONFLICTING_LABELS)
 
 
 def test_shortcuts_are_unique_letters_inside_each_label() -> None:
@@ -278,6 +284,21 @@ def test_verdict_is_good_or_bad_never_both(tk_root: tk.Tk, tmp_path: Path) -> No
     assert lp.load_label_file(app.out).labels_for("a.jpg") == ["blurry", "lovely", "bad"]
     app.toggle("bad")
     assert lp.load_label_file(app.out).labels_for("a.jpg") == ["blurry", "lovely"]
+
+
+def test_excellent_clears_iffy_and_defects_and_back(tk_root: tk.Tk, tmp_path: Path) -> None:
+    folder = tmp_path / "photos"
+    _jpeg(folder / "a.jpg")
+    app = lp.LabelerApp(tk_root, folder, lp.label_file_path(folder), lp.list_photos(folder))
+
+    for label in ("iffy", "noisy", "dark", "happy"):
+        app.toggle(label)
+    app.toggle("excellent")
+    assert lp.load_label_file(app.out).labels_for("a.jpg") == ["excellent", "happy"]
+    app.toggle("blurry")
+    assert lp.load_label_file(app.out).labels_for("a.jpg") == ["blurry", "happy"]
+    app.toggle("iffy")  # iffy may sit next to a defect
+    assert lp.load_label_file(app.out).labels_for("a.jpg") == ["iffy", "blurry", "happy"]
 
 
 def test_exclude_moves_photo_drops_labels_and_shows_next(tk_root: tk.Tk, tmp_path: Path) -> None:

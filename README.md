@@ -56,25 +56,17 @@ uv run python scripts/verify_sprint1.py run --photos .local-photos/synthetic/pho
 
 Exit code 0 = all passed, 1 = a check failed, 2 = a check could not run (not enough photos).
 
-**Hand-labeling test photos** (small offline Tkinter window; format in `core/labeling/ground_truth.py` and the script docstring):
+**Hand-labeling test photos** (small offline Tkinter window). Read the
+[labeling guide](docs/labeling_guide.md) first: tags, shortcuts, rules and examples.
 
 ```bash
 uv run python scripts/label_photos.py .local-photos/labeling-pilot   # writes .local-photos/labeling-pilot/phaicull/labels.json
 ```
 
-Tag groups per photo (any combination, reusable across Sprints 2–4 and family/identity filtering):
-- **Content:** `people` (`P`), `screenshot` (`S`), `document` (`D`), `nature` (`N`), `animal` (`M`), `other` (`O`)
-- **Who:** `family` (`F`, automatically includes `people`)
-- **Technical:** `blurry` (`B`; the subject, not a soft background), `noisy` (`I`; grain, dots, blocky artifacts), `dark` (`K`), `overexposed` (`E`)
-- **Moment:** `happy` (`H`), `lovely` (`L`), `great_moment` (`R`), `eyes_closed` (`C`), `awkward` (`W`; odd expression or pose), `bad_moment` (`T`)
-- **Verdict:** `good` (`G`) or `bad` (`A`) — would you keep it; at most one, none = ordinary
-
-Technical and Moment tags may disagree: a slightly blurry photo with a lovely moment can still be `good`.
-The shortcut letter is underlined on each checkbox in the window.
-
-Navigation: `→`/`Space`/`Enter` = done and next, `←` = back, `U` = next unlabeled, `Esc`/`Q` = quit.
-`X`/`Delete` excludes a photo from the dataset: it moves to `<folder>/phaicull/excluded/` (never deleted; scans and the labeler skip it) and its labels are dropped. Move it back by hand to undo.
-Every change is saved immediately; reopening continues at the first unlabeled photo.
+Tag groups per photo: **Content** (`people`, `screenshot`, `document`, `nature`, `animal`, `other`),
+**Who** (`family`), **Technical** (`excellent` | `iffy`, `blurry`, `noisy`, `dark`, `overexposed`),
+**Moment** (`happy`, `lovely`, `great_moment`, `eyes_closed`, `awkward`, `bad_moment`) and
+**Verdict** (`good` | `bad`). `Delete` moves a photo to `<folder>/phaicull/excluded/` and drops its labels.
 
 **Test directories:**
 - `tests/fixtures/images/` — committed basic images for unit tests (CI, contributors)

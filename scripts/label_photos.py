@@ -6,13 +6,15 @@
 Label groups (any combination per photo); the shortcut letter is underlined in the window:
 - Content:   [p]eople, [s]creenshot, [d]ocument, [n]ature, ani[m]al, [o]ther
 - Who:       [f]amily (automatically includes people)
-- Technical: [b]lurry (the subject, not a soft background), no[i]sy, dar[k], ov[e]rexposed
+- Technical: e[x]cellent or iff[y] (one at most; none = fine), then [b]lurry (the subject,
+             not a soft background), no[i]sy, dar[k], ov[e]rexposed
 - Moment:    [h]appy, [l]ovely, g[r]eat_moment, eyes_[c]losed, a[w]kward, bad_momen[t]
 - Verdict:   [g]ood or b[a]d (one at most; none = ordinary)
+Contradicting tags (CONFLICTING_LABELS) clear each other. Guide: docs/labeling_guide.md.
 
 Navigation: Right/Space/Enter = done and next, Left = back, U = next unlabeled, Esc/Q = quit.
-X/Delete = exclude the photo from the dataset: it moves to `<folder>/phaicull/excluded/`
-(never deleted, the scanner skips it) and its labels are dropped.
+Delete/BackSpace = exclude the photo from the dataset: it moves to
+`<folder>/phaicull/excluded/` (never deleted, the scanner skips it) and its labels are dropped.
 Letters work with Caps Lock on. Every change is saved at once.
 
 Default output is `<folder>/phaicull/labels.json` (`label_file_path(folder)`),
@@ -24,7 +26,7 @@ never sees it. File format (version 1):
       "label_set": [
         "people", "screenshot", "document", "nature", "animal", "other",
         "family",
-        "blurry", "noisy", "dark", "overexposed",
+        "excellent", "iffy", "blurry", "noisy", "dark", "overexposed",
         "happy", "lovely", "great_moment", "eyes_closed", "awkward", "bad_moment",
         "good", "bad"
       ],
@@ -52,6 +54,7 @@ from PIL import Image, ImageTk
 from core.config import LoaderConfig
 from core.database.schema import PROJECT_PHAICULL_SUBDIR
 from core.labeling.ground_truth import (
+    CONFLICTING_LABELS,
     CONTENT_LABELS,
     LABEL_FILENAME,
     LABEL_GROUPS,
@@ -80,6 +83,8 @@ SHORTCUTS: dict[str, str] = {
     "animal": "m",
     "other": "o",
     "family": "f",
+    "excellent": "x",
+    "iffy": "y",
     "blurry": "b",
     "noisy": "i",
     "dark": "k",
@@ -93,13 +98,14 @@ SHORTCUTS: dict[str, str] = {
     "good": "g",
     "bad": "a",
 }
-NAV_KEYS = ("u", "q", "x")
+NAV_KEYS = ("u", "q")
 PREVIEW_MAX = 2048  # decoded photos are shrunk to this before display
 EXCLUDED_SUBDIR = "excluded"
 # Content/Who share the first row with the buttons; the rest get a row per entry, top to bottom.
 GROUP_ROWS: tuple[tuple[str, ...], ...] = (("Technical", "Verdict"), ("Moment",))
 
 __all__ = [
+    "CONFLICTING_LABELS",
     "CONTENT_LABELS",
     "EXCLUDED_SUBDIR",
     "GROUP_ROWS",
@@ -190,7 +196,7 @@ class LabelerApp:
         tk.Label(
             root,
             text="Underlined letter = toggle tag  |  Right / Space / Enter = done, next  |  "
-            "Left = back  |  U = next unlabeled  |  X / Delete = exclude  |  Q / Esc = quit",
+            "Left = back  |  U = next unlabeled  |  Delete = exclude  |  Q / Esc = quit",
             anchor="w",
             bg="#222",
             fg="#999",
@@ -248,7 +254,7 @@ class LabelerApp:
         root.bind("<Left>", lambda _e: self.back())
         for key in ("u", "U"):
             root.bind(key, lambda _e: self.jump_unlabeled())
-        for key in ("x", "X", "<Delete>"):
+        for key in ("<Delete>", "<BackSpace>"):
             root.bind(key, lambda _e: self.exclude())
         for key in ("<Escape>", "q", "Q"):
             root.bind(key, lambda _e: root.destroy())
@@ -332,16 +338,18 @@ class LabelerApp:
         elif changed == "people" and not self.vars["people"].get() and "family" in self.vars:
             self.vars["family"].set(False)
 
-    def _sync_verdict(self, changed: str) -> None:
-        """At most one verdict: checking one clears the other."""
-        if changed in VERDICT_LABELS and self.vars[changed].get():
-            for other in VERDICT_LABELS:
-                if other != changed and other in self.vars:
-                    self.vars[other].set(False)
+    def _clear_conflicts(self, changed: str) -> None:
+        """Checking a tag clears every tag that contradicts it."""
+        if not self.vars[changed].get():
+            return
+        for a, b in CONFLICTING_LABELS:
+            other = b if changed == a else a if changed == b else None
+            if other is not None and other in self.vars:
+                self.vars[other].set(False)
 
     def on_check(self, label: str) -> None:
         self._sync_family_people(label)
-        self._sync_verdict(label)
+        self._clear_conflicts(label)
         self.store()
 
     def store(self) -> None:
