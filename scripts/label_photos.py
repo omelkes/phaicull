@@ -3,12 +3,16 @@
     uv run python scripts/label_photos.py .local-photos/labeling-pilot
     uv run python scripts/label_photos.py .local-photos/benchmark --out my-labels.json
 
-Three label groups (any combination per photo); the shortcut letter is underlined in the window:
-- Content: [p]eople, [s]creenshot, [d]ocument, [n]ature, [a]nimal, [o]ther
-- Who:     [f]amily (automatically includes people)
-- Quality: [b]lurry, no[i]sy, dar[k], ov[e]rexposed, eyes_[c]losed, a[w]kward, [g]ood
+Label groups (any combination per photo); the shortcut letter is underlined in the window:
+- Content:   [p]eople, [s]creenshot, [d]ocument, [n]ature, ani[m]al, [o]ther
+- Who:       [f]amily (automatically includes people)
+- Technical: [b]lurry (the subject, not a soft background), no[i]sy, dar[k], ov[e]rexposed
+- Moment:    [h]appy, [l]ovely, g[r]eat_moment, eyes_[c]losed, a[w]kward, bad_momen[t]
+- Verdict:   [g]ood or b[a]d (one at most; none = ordinary)
 
 Navigation: Right/Space/Enter = done and next, Left = back, U = next unlabeled, Esc/Q = quit.
+X/Delete = exclude the photo from the dataset: it moves to `<folder>/phaicull/excluded/`
+(never deleted, the scanner skips it) and its labels are dropped.
 Letters work with Caps Lock on. Every change is saved at once.
 
 Default output is `<folder>/phaicull/labels.json` (`label_file_path(folder)`),
@@ -20,7 +24,9 @@ never sees it. File format (version 1):
       "label_set": [
         "people", "screenshot", "document", "nature", "animal", "other",
         "family",
-        "blurry", "noisy", "dark", "overexposed", "eyes_closed", "awkward", "good"
+        "blurry", "noisy", "dark", "overexposed",
+        "happy", "lovely", "great_moment", "eyes_closed", "awkward", "bad_moment",
+        "good", "bad"
       ],
       "photos": {"sub/IMG_0001.jpg": ["people", "family", "good"], "IMG_0002.jpg": []}
     }
@@ -32,6 +38,7 @@ was not reviewed yet. Fully offline; writes only the label file.
 
 from __future__ import annotations
 
+import shutil
 import sys
 import tkinter as tk
 from collections.abc import Callable
@@ -49,7 +56,9 @@ from core.labeling.ground_truth import (
     LABEL_FILENAME,
     LABEL_GROUPS,
     LABELS,
-    QUALITY_LABELS,
+    MOMENT_LABELS,
+    TECHNICAL_LABELS,
+    VERDICT_LABELS,
     WHO_LABELS,
     LabelFile,
     label_file_path,
@@ -68,32 +77,45 @@ SHORTCUTS: dict[str, str] = {
     "screenshot": "s",
     "document": "d",
     "nature": "n",
-    "animal": "a",
+    "animal": "m",
     "other": "o",
     "family": "f",
     "blurry": "b",
     "noisy": "i",
     "dark": "k",
     "overexposed": "e",
+    "happy": "h",
+    "lovely": "l",
+    "great_moment": "r",
     "eyes_closed": "c",
     "awkward": "w",
+    "bad_moment": "t",
     "good": "g",
+    "bad": "a",
 }
-NAV_KEYS = ("u", "q")
+NAV_KEYS = ("u", "q", "x")
 PREVIEW_MAX = 2048  # decoded photos are shrunk to this before display
+EXCLUDED_SUBDIR = "excluded"
+# Content/Who share the first row with the buttons; the rest get a row per entry, top to bottom.
+GROUP_ROWS: tuple[tuple[str, ...], ...] = (("Technical", "Verdict"), ("Moment",))
 
 __all__ = [
     "CONTENT_LABELS",
+    "EXCLUDED_SUBDIR",
+    "GROUP_ROWS",
+    "MOMENT_LABELS",
     "NAV_KEYS",
     "SHORTCUTS",
     "LABEL_FILENAME",
     "LABEL_GROUPS",
     "LABELS",
     "PREVIEW_MAX",
-    "QUALITY_LABELS",
+    "TECHNICAL_LABELS",
+    "VERDICT_LABELS",
     "WHO_LABELS",
     "LabelFile",
     "LabelerApp",
+    "exclude_photo",
     "label_file_path",
     "list_photos",
     "load_label_file",
@@ -119,6 +141,20 @@ def load_preview(path: Path, loader: LoaderConfig) -> Image.Image | str:
     preview = Image.fromarray(result.image[:, :, ::-1])
     preview.thumbnail((PREVIEW_MAX, PREVIEW_MAX))
     return preview
+
+
+def exclude_photo(path: Path, folder: Path) -> Path:
+    """Move ``path`` to ``<folder>/phaicull/excluded/`` (same relative path); never overwrites."""
+    key = photo_key(path, folder)
+    target = folder.resolve() / PROJECT_PHAICULL_SUBDIR / EXCLUDED_SUBDIR / key
+    stem, suffix = target.stem, target.suffix
+    n = 1
+    while target.exists():
+        target = target.with_name(f"{stem}_{n}{suffix}")
+        n += 1
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(path, target)
+    return target
 
 
 # --- Window ---
@@ -154,14 +190,17 @@ class LabelerApp:
         tk.Label(
             root,
             text="Underlined letter = toggle tag  |  Right / Space / Enter = done, next  |  "
-            "Left = back  |  U = next unlabeled  |  Q / Esc = quit",
+            "Left = back  |  U = next unlabeled  |  X / Delete = exclude  |  Q / Esc = quit",
             anchor="w",
             bg="#222",
             fg="#999",
             font=("TkDefaultFont", 10),
         ).pack(side="bottom", fill="x", padx=8, pady=(0, 6))
-        row2 = tk.Frame(root, bg="#222")
-        row2.pack(side="bottom", fill="x", padx=8, pady=(0, 2))
+        group_row: dict[str, tk.Frame] = {}
+        for names in reversed(GROUP_ROWS):
+            frame = tk.Frame(root, bg="#222")
+            frame.pack(side="bottom", fill="x", padx=8, pady=(0, 2))
+            group_row.update(dict.fromkeys(names, frame))
         row1 = tk.Frame(root, bg="#222")
         row1.pack(side="bottom", fill="x", padx=8, pady=(0, 2))
 
@@ -193,13 +232,12 @@ class LabelerApp:
             present = [lab for lab in group_labels if lab in self.vars]
             if not present:
                 continue
-            target_row = row2 if group_name == "Quality" else row1
-            self._add_group(target_row, group_name, present, shortcuts)
+            self._add_group(group_row.get(group_name, row1), group_name, present, shortcuts)
             placed.update(present)
 
         extras = [lab for lab in self.data.label_set if lab not in placed]
         if extras:
-            self._add_group(row2, "Other", extras, shortcuts)
+            self._add_group(row1, "Other", extras, shortcuts)
 
         for label, key_char in shortcuts.items():
             for char in (key_char, key_char.upper()):
@@ -210,6 +248,8 @@ class LabelerApp:
         root.bind("<Left>", lambda _e: self.back())
         for key in ("u", "U"):
             root.bind(key, lambda _e: self.jump_unlabeled())
+        for key in ("x", "X", "<Delete>"):
+            root.bind(key, lambda _e: self.exclude())
         for key in ("<Escape>", "q", "Q"):
             root.bind(key, lambda _e: root.destroy())
         self.canvas.bind("<Configure>", lambda _e: self.draw())
@@ -292,8 +332,16 @@ class LabelerApp:
         elif changed == "people" and not self.vars["people"].get() and "family" in self.vars:
             self.vars["family"].set(False)
 
+    def _sync_verdict(self, changed: str) -> None:
+        """At most one verdict: checking one clears the other."""
+        if changed in VERDICT_LABELS and self.vars[changed].get():
+            for other in VERDICT_LABELS:
+                if other != changed and other in self.vars:
+                    self.vars[other].set(False)
+
     def on_check(self, label: str) -> None:
         self._sync_family_people(label)
+        self._sync_verdict(label)
         self.store()
 
     def store(self) -> None:
@@ -316,6 +364,21 @@ class LabelerApp:
         if self.index > 0:
             self.index -= 1
             self.show()
+
+    def exclude(self) -> None:
+        """Move the current photo out of the dataset and drop its labels."""
+        key = self.key
+        target = exclude_photo(self.photos[self.index], self.folder)
+        self.data.photos.pop(key, None)
+        save_label_file(self.data, self.out)
+        del self.photos[self.index]
+        del self.keys[self.index]
+        typer.echo(f"Excluded {key} -> {target}")
+        if not self.photos:
+            self.root.destroy()
+            return
+        self.index = min(self.index, len(self.photos) - 1)
+        self.show()
 
     def jump_unlabeled(self) -> None:
         index = next_unlabeled(self.keys, self.data, self.index + 1)

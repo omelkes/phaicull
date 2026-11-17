@@ -3,9 +3,13 @@
 One multi-label file per photo folder supports every sprint:
 - **Content (what):** ``people``, ``screenshot``, ``document``, ``nature``, ``animal``, ``other``
 - **Who (identity):** ``family`` (implies ``people``; separates family/children from friends)
-- **Quality / Defects:** ``blurry``, ``noisy`` (sensor noise, dots/blocks/artifacts), ``dark``,
-  ``overexposed``, ``eyes_closed``, ``awkward`` (technically fine but unflattering: odd
-  expression, bad pose or moment), ``good``
+- **Technical:** ``blurry`` (the subject, not a soft background), ``noisy`` (sensor noise,
+  dots/blocks/artifacts), ``dark``, ``overexposed``
+- **Moment:** ``happy``, ``lovely``, ``great_moment``, ``eyes_closed``, ``awkward`` (odd
+  expression or pose), ``bad_moment``
+- **Verdict:** ``good`` or ``bad`` (would you keep it); no verdict = an ordinary photo
+
+Technical and Moment tags may disagree (a blurry photo with a lovely moment can be ``good``).
 
 Keys of ``photos`` are POSIX paths relative to the labeled folder. A photo with ``[]`` was
 reviewed and none of the tags apply (maps to ``"other"`` in Sprint 2); a photo missing from
@@ -32,21 +36,24 @@ CONTENT_LABELS: tuple[str, ...] = (
     "other",
 )
 WHO_LABELS: tuple[str, ...] = ("family",)
-QUALITY_LABELS: tuple[str, ...] = (
-    "blurry",
-    "noisy",
-    "dark",
-    "overexposed",
+TECHNICAL_LABELS: tuple[str, ...] = ("blurry", "noisy", "dark", "overexposed")
+MOMENT_LABELS: tuple[str, ...] = (
+    "happy",
+    "lovely",
+    "great_moment",
     "eyes_closed",
     "awkward",
-    "good",
+    "bad_moment",
 )
+VERDICT_LABELS: tuple[str, ...] = ("good", "bad")
 LABEL_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Content", CONTENT_LABELS),
     ("Who", WHO_LABELS),
-    ("Quality", QUALITY_LABELS),
+    ("Technical", TECHNICAL_LABELS),
+    ("Moment", MOMENT_LABELS),
+    ("Verdict", VERDICT_LABELS),
 )
-LABELS: tuple[str, ...] = (*CONTENT_LABELS, *WHO_LABELS, *QUALITY_LABELS)
+LABELS: tuple[str, ...] = tuple(label for _, group in LABEL_GROUPS for label in group)
 LABEL_FILENAME = "labels.json"
 
 

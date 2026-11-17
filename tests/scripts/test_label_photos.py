@@ -45,15 +45,18 @@ def test_label_groups_cover_all_labels() -> None:
     assert grouped == lp.LABELS
     assert lp.CONTENT_LABELS == ("people", "screenshot", "document", "nature", "animal", "other")
     assert lp.WHO_LABELS == ("family",)
-    assert lp.QUALITY_LABELS == (
-        "blurry",
-        "noisy",
-        "dark",
-        "overexposed",
+    assert lp.TECHNICAL_LABELS == ("blurry", "noisy", "dark", "overexposed")
+    assert lp.MOMENT_LABELS == (
+        "happy",
+        "lovely",
+        "great_moment",
         "eyes_closed",
         "awkward",
-        "good",
+        "bad_moment",
     )
+    assert lp.VERDICT_LABELS == ("good", "bad")
+    rowed = {name for row in lp.GROUP_ROWS for name in row}
+    assert rowed == {name for name, _ in lp.LABEL_GROUPS} - {"Content", "Who"}
 
 
 def test_shortcuts_are_unique_letters_inside_each_label() -> None:
@@ -74,6 +77,8 @@ def test_shortcuts_are_unique_letters_inside_each_label() -> None:
         (["nature", "good"], "nature"),
         (["animal", "eyes_closed"], "nature"),
         (["people", "awkward"], "people"),
+        (["family", "blurry", "lovely", "good"], "people"),
+        (["bad_moment", "bad"], "other"),
         (["people", "animal"], "people"),
         (["other"], "other"),
         (["blurry", "overexposed"], "other"),
@@ -204,6 +209,20 @@ def test_preview_failure_returns_reason(tmp_path: Path) -> None:
     assert lp.load_preview(text, loader) == "cannot_open"
 
 
+def test_exclude_photo_moves_into_phaicull_and_never_overwrites(tmp_path: Path) -> None:
+    folder = tmp_path / "photos"
+    first = _jpeg(folder / "sub" / "a.jpg")
+    moved = lp.exclude_photo(first, folder)
+    assert moved == folder.resolve() / "phaicull" / "excluded" / "sub" / "a.jpg"
+    assert moved.is_file() and not first.exists()
+
+    second = _jpeg(folder / "sub" / "a.jpg", (10, 10))
+    moved_again = lp.exclude_photo(second, folder)
+    assert moved_again.name == "a_1.jpg"
+    assert moved.is_file() and moved_again.is_file()
+    assert lp.list_photos(folder) == []  # the scanner and labeler skip phaicull/
+
+
 # --- Window (needs a display; skipped on headless CI) ---
 
 
@@ -244,3 +263,33 @@ def test_tall_photo_keeps_controls_visible_and_text_is_ascii(
 
     app.toggle("noisy")
     assert lp.load_label_file(app.out).labels_for("tall.jpg") == ["noisy"]
+
+
+def test_verdict_is_good_or_bad_never_both(tk_root: tk.Tk, tmp_path: Path) -> None:
+    folder = tmp_path / "photos"
+    _jpeg(folder / "a.jpg")
+    app = lp.LabelerApp(tk_root, folder, lp.label_file_path(folder), lp.list_photos(folder))
+
+    app.toggle("blurry")
+    app.toggle("lovely")
+    app.toggle("good")
+    assert lp.load_label_file(app.out).labels_for("a.jpg") == ["blurry", "lovely", "good"]
+    app.toggle("bad")
+    assert lp.load_label_file(app.out).labels_for("a.jpg") == ["blurry", "lovely", "bad"]
+    app.toggle("bad")
+    assert lp.load_label_file(app.out).labels_for("a.jpg") == ["blurry", "lovely"]
+
+
+def test_exclude_moves_photo_drops_labels_and_shows_next(tk_root: tk.Tk, tmp_path: Path) -> None:
+    folder = tmp_path / "photos"
+    for name in ("a.jpg", "b.jpg"):
+        _jpeg(folder / name)
+    app = lp.LabelerApp(tk_root, folder, lp.label_file_path(folder), lp.list_photos(folder))
+    app.toggle("people")
+    assert app.key == "a.jpg"
+
+    app.exclude()
+    assert app.keys == ["b.jpg"] and app.key == "b.jpg"
+    assert lp.load_label_file(app.out).labels_for("a.jpg") is None
+    assert (folder / "phaicull" / "excluded" / "a.jpg").is_file()
+    assert [p.name for p in lp.list_photos(folder)] == ["b.jpg"]

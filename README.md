@@ -62,14 +62,18 @@ Exit code 0 = all passed, 1 = a check failed, 2 = a check could not run (not eno
 uv run python scripts/label_photos.py .local-photos/labeling-pilot   # writes .local-photos/labeling-pilot/phaicull/labels.json
 ```
 
-Three tag groups per photo (any combination, reusable across Sprints 2–4 and family/identity filtering):
-- **Content:** `people` (`P`), `screenshot` (`S`), `document` (`D`), `nature` (`N`), `animal` (`A`), `other` (`O`)
+Tag groups per photo (any combination, reusable across Sprints 2–4 and family/identity filtering):
+- **Content:** `people` (`P`), `screenshot` (`S`), `document` (`D`), `nature` (`N`), `animal` (`M`), `other` (`O`)
 - **Who:** `family` (`F`, automatically includes `people`)
-- **Quality / Defects:** `blurry` (`B`), `noisy` (`I`; grain, dots, blocky artifacts), `dark` (`K`), `overexposed` (`E`), `eyes_closed` (`C`), `awkward` (`W`; technically fine but unflattering — odd expression, bad pose or moment), `good` (`G`)
+- **Technical:** `blurry` (`B`; the subject, not a soft background), `noisy` (`I`; grain, dots, blocky artifacts), `dark` (`K`), `overexposed` (`E`)
+- **Moment:** `happy` (`H`), `lovely` (`L`), `great_moment` (`R`), `eyes_closed` (`C`), `awkward` (`W`; odd expression or pose), `bad_moment` (`T`)
+- **Verdict:** `good` (`G`) or `bad` (`A`) — would you keep it; at most one, none = ordinary
 
+Technical and Moment tags may disagree: a slightly blurry photo with a lovely moment can still be `good`.
 The shortcut letter is underlined on each checkbox in the window.
 
 Navigation: `→`/`Space`/`Enter` = done and next, `←` = back, `U` = next unlabeled, `Esc`/`Q` = quit.
+`X`/`Delete` excludes a photo from the dataset: it moves to `<folder>/phaicull/excluded/` (never deleted; scans and the labeler skip it) and its labels are dropped. Move it back by hand to undo.
 Every change is saved immediately; reopening continues at the first unlabeled photo.
 
 **Test directories:**
