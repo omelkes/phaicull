@@ -165,7 +165,7 @@ Label about **100** real phone photos in `.local-photos/labeling-pilot/` with
 with at least ~40 `people`/`family` shots that include small, far, and
 back-of-head children. `sprint2_label_for` maps each reviewed photo's multi-label
 tags (`Content`: `people`, `screenshot`, `document`, `nature`, `animal`, `other`;
-`Who`: `family`; `Quality`: `blurry`, `noisy`, `dark`, `overexposed`, `eyes_closed`, `good`)
+`Who`: `family`; `Quality`: `blurry`, `noisy`, `dark`, `overexposed`, `eyes_closed`, `awkward`, `good`)
 to Sprint 2's v1 label by the precedence table (`screenshot` > `people`/`family` >
 `document` > `nature`/`animal` > `other`), so the same labeled folder also serves
 later quality/defect and family-vs-friends checks without moving files into

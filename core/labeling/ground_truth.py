@@ -4,7 +4,8 @@ One multi-label file per photo folder supports every sprint:
 - **Content (what):** ``people``, ``screenshot``, ``document``, ``nature``, ``animal``, ``other``
 - **Who (identity):** ``family`` (implies ``people``; separates family/children from friends)
 - **Quality / Defects:** ``blurry``, ``noisy`` (sensor noise, dots/blocks/artifacts), ``dark``,
-  ``overexposed``, ``eyes_closed``, ``good``
+  ``overexposed``, ``eyes_closed``, ``awkward`` (technically fine but unflattering: odd
+  expression, bad pose or moment), ``good``
 
 Keys of ``photos`` are POSIX paths relative to the labeled folder. A photo with ``[]`` was
 reviewed and none of the tags apply (maps to ``"other"`` in Sprint 2); a photo missing from
@@ -37,6 +38,7 @@ QUALITY_LABELS: tuple[str, ...] = (
     "dark",
     "overexposed",
     "eyes_closed",
+    "awkward",
     "good",
 )
 LABEL_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (

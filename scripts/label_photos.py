@@ -6,7 +6,7 @@
 Three label groups (any combination per photo); the shortcut letter is underlined in the window:
 - Content: [p]eople, [s]creenshot, [d]ocument, [n]ature, [a]nimal, [o]ther
 - Who:     [f]amily (automatically includes people)
-- Quality: [b]lurry, no[i]sy, dar[k], ov[e]rexposed, eyes_[c]losed, [g]ood
+- Quality: [b]lurry, no[i]sy, dar[k], ov[e]rexposed, eyes_[c]losed, a[w]kward, [g]ood
 
 Navigation: Right/Space/Enter = done and next, Left = back, U = next unlabeled, Esc/Q = quit.
 Letters work with Caps Lock on. Every change is saved at once.
@@ -20,7 +20,7 @@ never sees it. File format (version 1):
       "label_set": [
         "people", "screenshot", "document", "nature", "animal", "other",
         "family",
-        "blurry", "noisy", "dark", "overexposed", "eyes_closed", "good"
+        "blurry", "noisy", "dark", "overexposed", "eyes_closed", "awkward", "good"
       ],
       "photos": {"sub/IMG_0001.jpg": ["people", "family", "good"], "IMG_0002.jpg": []}
     }
@@ -76,6 +76,7 @@ SHORTCUTS: dict[str, str] = {
     "dark": "k",
     "overexposed": "e",
     "eyes_closed": "c",
+    "awkward": "w",
     "good": "g",
 }
 NAV_KEYS = ("u", "q")

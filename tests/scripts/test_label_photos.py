@@ -45,7 +45,15 @@ def test_label_groups_cover_all_labels() -> None:
     assert grouped == lp.LABELS
     assert lp.CONTENT_LABELS == ("people", "screenshot", "document", "nature", "animal", "other")
     assert lp.WHO_LABELS == ("family",)
-    assert lp.QUALITY_LABELS == ("blurry", "noisy", "dark", "overexposed", "eyes_closed", "good")
+    assert lp.QUALITY_LABELS == (
+        "blurry",
+        "noisy",
+        "dark",
+        "overexposed",
+        "eyes_closed",
+        "awkward",
+        "good",
+    )
 
 
 def test_shortcuts_are_unique_letters_inside_each_label() -> None:
@@ -65,6 +73,7 @@ def test_shortcuts_are_unique_letters_inside_each_label() -> None:
         (["document", "dark"], "document"),
         (["nature", "good"], "nature"),
         (["animal", "eyes_closed"], "nature"),
+        (["people", "awkward"], "people"),
         (["people", "animal"], "people"),
         (["other"], "other"),
         (["blurry", "overexposed"], "other"),

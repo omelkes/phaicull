@@ -65,7 +65,7 @@ uv run python scripts/label_photos.py .local-photos/labeling-pilot   # writes .l
 Three tag groups per photo (any combination, reusable across Sprints 2–4 and family/identity filtering):
 - **Content:** `people` (`P`), `screenshot` (`S`), `document` (`D`), `nature` (`N`), `animal` (`A`), `other` (`O`)
 - **Who:** `family` (`F`, automatically includes `people`)
-- **Quality / Defects:** `blurry` (`B`), `noisy` (`I`; grain, dots, blocky artifacts), `dark` (`K`), `overexposed` (`E`), `eyes_closed` (`C`), `good` (`G`)
+- **Quality / Defects:** `blurry` (`B`), `noisy` (`I`; grain, dots, blocky artifacts), `dark` (`K`), `overexposed` (`E`), `eyes_closed` (`C`), `awkward` (`W`; technically fine but unflattering — odd expression, bad pose or moment), `good` (`G`)
 
 The shortcut letter is underlined on each checkbox in the window.
 
