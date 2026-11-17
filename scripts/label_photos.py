@@ -7,7 +7,7 @@ Label groups (any combination per photo); the shortcut letter is underlined in t
 - Content:   [p]eople, [s]creenshot, [d]ocument, [n]ature, ani[m]al, [o]ther
 - Who:       [f]amily (automatically includes people)
 - Technical: e[x]cellent or iff[y] (one at most; none = fine), then [b]lurry (the subject,
-             not a soft background), no[i]sy, dar[k], ov[e]rexposed
+             not a soft background), no[i]sy, dar[k], ov[e]rexposed, bad_framing (V)
 - Moment:    [h]appy, [l]ovely, g[r]eat_moment, eyes_[c]losed, a[w]kward, bad_momen[t]
 - Verdict:   [g]ood or b[a]d (one at most; none = ordinary)
 Contradicting tags (CONFLICTING_LABELS) clear each other. Guide: docs/labeling_guide.md.
@@ -26,7 +26,7 @@ never sees it. File format (version 1):
       "label_set": [
         "people", "screenshot", "document", "nature", "animal", "other",
         "family",
-        "excellent", "iffy", "blurry", "noisy", "dark", "overexposed",
+        "excellent", "iffy", "blurry", "noisy", "dark", "overexposed", "bad_framing",
         "happy", "lovely", "great_moment", "eyes_closed", "awkward", "bad_moment",
         "good", "bad"
       ],
@@ -75,6 +75,7 @@ from core.labeling.ground_truth import (
 from core.loader.image_loader import try_load_image
 
 # Letters, not digits: the digit row types other characters on some layouts (e.g. Czech).
+# A letter inside the label is underlined; any other letter is shown as "label (K)".
 SHORTCUTS: dict[str, str] = {
     "people": "p",
     "screenshot": "s",
@@ -89,6 +90,7 @@ SHORTCUTS: dict[str, str] = {
     "noisy": "i",
     "dark": "k",
     "overexposed": "e",
+    "bad_framing": "v",
     "happy": "h",
     "lovely": "l",
     "great_moment": "r",
@@ -121,6 +123,7 @@ __all__ = [
     "WHO_LABELS",
     "LabelFile",
     "LabelerApp",
+    "checkbox_text",
     "exclude_photo",
     "label_file_path",
     "list_photos",
@@ -147,6 +150,13 @@ def load_preview(path: Path, loader: LoaderConfig) -> Image.Image | str:
     preview = Image.fromarray(result.image[:, :, ::-1])
     preview.thumbnail((PREVIEW_MAX, PREVIEW_MAX))
     return preview
+
+
+def checkbox_text(label: str, key_char: str | None) -> str:
+    """Checkbox caption: the label, plus ``(K)`` when its shortcut is not a letter in it."""
+    if key_char is None or key_char in label:
+        return label
+    return f"{label} ({key_char.upper()})"
 
 
 def exclude_photo(path: Path, folder: Path) -> Path:
@@ -276,8 +286,8 @@ class LabelerApp:
             key_char = shortcuts.get(label)
             tk.Checkbutton(
                 parent,
-                text=label,
-                underline=label.index(key_char) if key_char else -1,
+                text=checkbox_text(label, key_char),
+                underline=label.index(key_char) if key_char and key_char in label else -1,
                 variable=self.vars[label],
                 command=self._check_handler(label),
                 font=("TkDefaultFont", 11),

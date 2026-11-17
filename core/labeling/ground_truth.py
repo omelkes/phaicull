@@ -5,7 +5,7 @@ One multi-label file per photo folder supports every sprint:
 - **Who (identity):** ``family`` (implies ``people``; separates family/children from friends)
 - **Technical:** ``excellent`` or ``iffy`` (none = technically fine), plus defects ``blurry``
   (the subject, not a soft background), ``noisy`` (sensor noise, dots/blocks/artifacts),
-  ``dark``, ``overexposed``
+  ``dark``, ``overexposed``, ``bad_framing`` (subject cut off, tilted, lost in the frame)
 - **Moment:** ``happy``, ``lovely``, ``great_moment``, ``eyes_closed``, ``awkward`` (odd
   expression or pose), ``bad_moment``
 - **Verdict:** ``good`` or ``bad`` (would you keep it); no verdict = an ordinary photo
@@ -38,7 +38,8 @@ CONTENT_LABELS: tuple[str, ...] = (
     "other",
 )
 WHO_LABELS: tuple[str, ...] = ("family",)
-TECHNICAL_LABELS: tuple[str, ...] = ("excellent", "iffy", "blurry", "noisy", "dark", "overexposed")
+DEFECT_LABELS: tuple[str, ...] = ("blurry", "noisy", "dark", "overexposed", "bad_framing")
+TECHNICAL_LABELS: tuple[str, ...] = ("excellent", "iffy", *DEFECT_LABELS)
 MOMENT_LABELS: tuple[str, ...] = (
     "happy",
     "lovely",
@@ -60,7 +61,7 @@ LABELS: tuple[str, ...] = tuple(label for _, group in LABEL_GROUPS for label in 
 CONFLICTING_LABELS: tuple[tuple[str, str], ...] = (
     ("good", "bad"),
     ("excellent", "iffy"),
-    *(("excellent", defect) for defect in ("blurry", "noisy", "dark", "overexposed")),
+    *(("excellent", defect) for defect in DEFECT_LABELS),
 )
 LABEL_FILENAME = "labels.json"
 

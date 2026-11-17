@@ -45,7 +45,15 @@ def test_label_groups_cover_all_labels() -> None:
     assert grouped == lp.LABELS
     assert lp.CONTENT_LABELS == ("people", "screenshot", "document", "nature", "animal", "other")
     assert lp.WHO_LABELS == ("family",)
-    assert lp.TECHNICAL_LABELS == ("excellent", "iffy", "blurry", "noisy", "dark", "overexposed")
+    assert lp.TECHNICAL_LABELS == (
+        "excellent",
+        "iffy",
+        "blurry",
+        "noisy",
+        "dark",
+        "overexposed",
+        "bad_framing",
+    )
     assert lp.MOMENT_LABELS == (
         "happy",
         "lovely",
@@ -70,7 +78,10 @@ def test_shortcuts_are_unique_letters_inside_each_label() -> None:
     keys = list(lp.SHORTCUTS.values()) + list(lp.NAV_KEYS)
     assert len(keys) == len(set(keys))
     for label, key in lp.SHORTCUTS.items():
-        assert len(key) == 1 and key.isalpha() and key in label  # underlined in the checkbox
+        assert len(key) == 1 and key.isalpha() and key.islower()
+        assert key in label or lp.checkbox_text(label, key) == f"{label} ({key.upper()})"
+    assert lp.checkbox_text("blurry", "b") == "blurry"  # underlined instead
+    assert lp.checkbox_text("blurry", None) == "blurry"
 
 
 @pytest.mark.parametrize(
@@ -259,7 +270,12 @@ def test_tall_photo_keeps_controls_visible_and_text_is_ascii(
         tk_root.update()
 
     controls = [w for w in _widgets(tk_root) if isinstance(w, tk.Checkbutton | tk.Button)]
-    assert {str(w.cget("text")) for w in controls} >= {"< Back", "Done >", "noisy"}
+    assert {str(w.cget("text")) for w in controls} >= {
+        "< Back",
+        "Done >",
+        "noisy",
+        "bad_framing (V)",
+    }
     for widget in controls:
         assert str(widget.cget("text")).isascii()
         assert widget.winfo_ismapped()
@@ -291,7 +307,7 @@ def test_excellent_clears_iffy_and_defects_and_back(tk_root: tk.Tk, tmp_path: Pa
     _jpeg(folder / "a.jpg")
     app = lp.LabelerApp(tk_root, folder, lp.label_file_path(folder), lp.list_photos(folder))
 
-    for label in ("iffy", "noisy", "dark", "happy"):
+    for label in ("iffy", "noisy", "dark", "bad_framing", "happy"):
         app.toggle(label)
     app.toggle("excellent")
     assert lp.load_label_file(app.out).labels_for("a.jpg") == ["excellent", "happy"]

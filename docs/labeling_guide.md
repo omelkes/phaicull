@@ -20,7 +20,7 @@ saved immediately; reopening the tool continues at the first unlabeled photo.
 
 | Key | Action |
 |---|---|
-| Underlined letter | Toggle that tag (Caps Lock does not matter) |
+| Underlined letter, or the letter in brackets (`bad_framing (V)`) | Toggle that tag (Caps Lock does not matter) |
 | `→` / `Space` / `Enter` | Done, next photo |
 | `←` | Back |
 | `U` | Jump to the next unlabeled photo |
@@ -75,6 +75,7 @@ People who are not family (friends, colleagues) get `people` without `family`.
 | `noisy` | `I` | Visible grain, coloured dots, blocky compression artifacts |
 | `dark` | `K` | Underexposed: the subject is hard to see |
 | `overexposed` | `E` | Blown-out highlights, washed-out subject |
+| `bad_framing` | `V` | The subject is cut off (only legs, half a head), badly tilted, or lost in a corner |
 
 No technical tag means **technically fine**, which should be most photos.
 
@@ -84,6 +85,9 @@ Rules:
   not `blurry`; often that background blur is wanted.
 - **`excellent` clears `iffy` and all defects** (they contradict it). `iffy` may be combined
   with a defect to say which mild issue it is.
+- **`bad_framing` is about the subject being cut or lost, not artistic crops.** A sharp photo
+  of only your child's legs is `bad_framing`; a deliberate close-up of hands or feet is not.
+  A slightly tilted horizon is `iffy` at most.
 - **When unsure between nothing and `iffy`, choose nothing.** When unsure between `iffy` and
   a defect, choose the defect.
 
@@ -141,6 +145,7 @@ To undo, move the file back by hand and label it again.
 | Screenshot of a map | `screenshot` |
 | Receipt for warranty | `document` |
 | Sunset, a little flat | `nature` `iffy` |
+| Sharp, well lit, but only the legs of your son are in frame | `people` `family` `bad_framing` `bad` |
 
 ## Dataset rules
 
