@@ -10,6 +10,7 @@ Label groups (any combination per photo); the shortcut letter is underlined in t
              not a soft background), no[i]sy, dar[k], ov[e]rexposed, bad_framing (V)
 - Moment:    [h]appy, [l]ovely, g[r]eat_moment, eyes_[c]losed, a[w]kward, bad_momen[t]
 - Verdict:   [g]ood or b[a]d (one at most; none = ordinary)
+- Source:    ai_made (Z) (generated or reworked with AI; none = real camera photo)
 Contradicting tags (CONFLICTING_LABELS) clear each other. Guide: docs/labeling_guide.md.
 
 Navigation: Right/Space/Enter = done and next, Left = back, U = next unlabeled, Esc/Q = quit.
@@ -28,7 +29,8 @@ never sees it. File format (version 1):
         "family",
         "excellent", "iffy", "blurry", "noisy", "dark", "overexposed", "bad_framing",
         "happy", "lovely", "great_moment", "eyes_closed", "awkward", "bad_moment",
-        "good", "bad"
+        "good", "bad",
+        "ai_made"
       ],
       "photos": {"sub/IMG_0001.jpg": ["people", "family", "good"], "IMG_0002.jpg": []}
     }
@@ -60,6 +62,7 @@ from core.labeling.ground_truth import (
     LABEL_GROUPS,
     LABELS,
     MOMENT_LABELS,
+    SOURCE_LABELS,
     TECHNICAL_LABELS,
     VERDICT_LABELS,
     WHO_LABELS,
@@ -99,12 +102,13 @@ SHORTCUTS: dict[str, str] = {
     "bad_moment": "t",
     "good": "g",
     "bad": "a",
+    "ai_made": "z",
 }
 NAV_KEYS = ("u", "q")
 PREVIEW_MAX = 2048  # decoded photos are shrunk to this before display
 EXCLUDED_SUBDIR = "excluded"
 # Content/Who share the first row with the buttons; the rest get a row per entry, top to bottom.
-GROUP_ROWS: tuple[tuple[str, ...], ...] = (("Technical", "Verdict"), ("Moment",))
+GROUP_ROWS: tuple[tuple[str, ...], ...] = (("Technical", "Verdict"), ("Moment", "Source"))
 
 __all__ = [
     "CONFLICTING_LABELS",
@@ -113,6 +117,7 @@ __all__ = [
     "GROUP_ROWS",
     "MOMENT_LABELS",
     "NAV_KEYS",
+    "SOURCE_LABELS",
     "SHORTCUTS",
     "LABEL_FILENAME",
     "LABEL_GROUPS",

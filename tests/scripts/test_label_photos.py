@@ -63,6 +63,7 @@ def test_label_groups_cover_all_labels() -> None:
         "bad_moment",
     )
     assert lp.VERDICT_LABELS == ("good", "bad")
+    assert lp.SOURCE_LABELS == ("ai_made",)
     rowed = {name for row in lp.GROUP_ROWS for name in row}
     assert rowed == {name for name, _ in lp.LABEL_GROUPS} - {"Content", "Who"}
 
@@ -96,6 +97,7 @@ def test_shortcuts_are_unique_letters_inside_each_label() -> None:
         (["people", "awkward"], "people"),
         (["family", "blurry", "lovely", "good"], "people"),
         (["bad_moment", "bad"], "other"),
+        (["people", "family", "ai_made"], "people"),
         (["people", "animal"], "people"),
         (["other"], "other"),
         (["blurry", "overexposed"], "other"),
@@ -275,6 +277,7 @@ def test_tall_photo_keeps_controls_visible_and_text_is_ascii(
         "Done >",
         "noisy",
         "bad_framing (V)",
+        "ai_made (Z)",
     }
     for widget in controls:
         assert str(widget.cget("text")).isascii()

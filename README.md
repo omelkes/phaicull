@@ -66,7 +66,7 @@ uv run python scripts/label_photos.py .local-photos/labeling-pilot   # writes .l
 Tag groups per photo: **Content** (`people`, `screenshot`, `document`, `nature`, `animal`, `other`),
 **Who** (`family`), **Technical** (`excellent` | `iffy`, `blurry`, `noisy`, `dark`, `overexposed`, `bad_framing`),
 **Moment** (`happy`, `lovely`, `great_moment`, `eyes_closed`, `awkward`, `bad_moment`) and
-**Verdict** (`good` | `bad`). `Delete` moves a photo to `<folder>/phaicull/excluded/` and drops its labels.
+**Verdict** (`good` | `bad`) and **Source** (`ai_made`: generated or reworked with AI). `Delete` moves a photo to `<folder>/phaicull/excluded/` and drops its labels.
 
 **Test directories:**
 - `tests/fixtures/images/` — committed basic images for unit tests (CI, contributors)

@@ -9,6 +9,7 @@ One multi-label file per photo folder supports every sprint:
 - **Moment:** ``happy``, ``lovely``, ``great_moment``, ``eyes_closed``, ``awkward`` (odd
   expression or pose), ``bad_moment``
 - **Verdict:** ``good`` or ``bad`` (would you keep it); no verdict = an ordinary photo
+- **Source:** ``ai_made`` (generated or reworked with AI); none = a real camera photo
 
 Technical and Moment tags may disagree (a blurry photo with a lovely moment can be ``good``).
 Labeling guide: ``docs/labeling_guide.md``.
@@ -49,12 +50,14 @@ MOMENT_LABELS: tuple[str, ...] = (
     "bad_moment",
 )
 VERDICT_LABELS: tuple[str, ...] = ("good", "bad")
+SOURCE_LABELS: tuple[str, ...] = ("ai_made",)
 LABEL_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Content", CONTENT_LABELS),
     ("Who", WHO_LABELS),
     ("Technical", TECHNICAL_LABELS),
     ("Moment", MOMENT_LABELS),
     ("Verdict", VERDICT_LABELS),
+    ("Source", SOURCE_LABELS),
 )
 LABELS: tuple[str, ...] = tuple(label for _, group in LABEL_GROUPS for label in group)
 # Pairs that contradict each other; the labeler clears the other tag when one is checked.

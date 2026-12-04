@@ -166,7 +166,7 @@ with at least ~40 `people`/`family` shots that include small, far, and
 back-of-head children. `sprint2_label_for` maps each reviewed photo's multi-label
 tags (`Content`: `people`, `screenshot`, `document`, `nature`, `animal`, `other`;
 `Who`: `family`; `Technical`: `excellent` | `iffy`, `blurry`, `noisy`, `dark`, `overexposed`, `bad_framing`; `Moment`: `happy`,
-`lovely`, `great_moment`, `eyes_closed`, `awkward`, `bad_moment`; `Verdict`: `good` or `bad`)
+`lovely`, `great_moment`, `eyes_closed`, `awkward`, `bad_moment`; `Verdict`: `good` or `bad`; `Source`: `ai_made`)
 to Sprint 2's v1 label by the precedence table (`screenshot` > `people`/`family` >
 `document` > `nature`/`animal` > `other`), so the same labeled folder also serves
 later quality/defect and family-vs-friends checks without moving files into
